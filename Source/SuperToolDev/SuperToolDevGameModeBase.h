@@ -4,13 +4,13 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
-#include "UePrimeKitGameModeBase.generated.h"
+#include "SuperToolDevGameModeBase.generated.h"
 
 /**
  * 
  */
 UCLASS()
-class UEPRIMEKIT_API AUePrimeKitGameModeBase : public AGameModeBase
+class SUPERTOOLDEV_API ASuperToolDevGameModeBase : public AGameModeBase
 {
 	GENERATED_BODY()
 	

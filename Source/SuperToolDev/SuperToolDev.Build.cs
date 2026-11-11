@@ -2,9 +2,9 @@
 
 using UnrealBuildTool;
 
-public class UePrimeKit : ModuleRules
+public class SuperToolDev : ModuleRules
 {
-	public UePrimeKit(ReadOnlyTargetRules Target) : base(Target)
+	public SuperToolDev(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 	

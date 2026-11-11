@@ -3,13 +3,13 @@
 using UnrealBuildTool;
 using System.Collections.Generic;
 
-public class UePrimeKitEditorTarget : TargetRules
+public class SuperToolDevTarget : TargetRules
 {
-	public UePrimeKitEditorTarget( TargetInfo Target) : base(Target)
+	public SuperToolDevTarget( TargetInfo Target) : base(Target)
 	{
-		Type = TargetType.Editor;
+		Type = TargetType.Game;
 		DefaultBuildSettings = BuildSettingsVersion.V2;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_1;
-		ExtraModuleNames.Add("UePrimeKit");
+		ExtraModuleNames.Add("SuperToolDev");
 	}
 }
