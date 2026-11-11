@@ -1,7 +1,7 @@
 {
 	"FileVersion": 3,
-	"Version": 18,
-	"VersionName": "4.5.1",
+	"Version": 19,
+	"VersionName": "4.5.2",
 	"FriendlyName": "Super Tool",
 	"Description": "is a versatile utility plugin for Unreal Engine. It supports UDP send/receive, external file loading (TXT, images, INI) after packaging, and runtime window positioning and resizing. Simple, powerful, and easy to use.",
 	"Category": "Vino Studio",
