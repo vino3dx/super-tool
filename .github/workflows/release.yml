@@ -1,0 +1,181 @@
+name: Release Super Tool
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Package and publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read and validate plugin version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          TAG="${GITHUB_REF_NAME}"
+          MANIFEST="Plugins/SuperTool/SuperTool.uplugin"
+
+          if [[ ! -f "$MANIFEST" ]]; then
+            echo "::error::Plugin manifest not found: $MANIFEST"
+            exit 1
+          fi
+
+          VERSION_NAME="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["VersionName"])' "$MANIFEST")"
+          VERSION_INT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["Version"])' "$MANIFEST")"
+
+          echo "Tag:         ${TAG}"
+          echo "VersionName: ${VERSION_NAME}"
+          echo "Version:     ${VERSION_INT}"
+
+          if [[ ! "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::VersionName '${VERSION_NAME}' is not a valid release version (expected e.g. 4.6.0)."
+            exit 1
+          fi
+
+          if [[ ! "$VERSION_INT" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Version '${VERSION_INT}' must be a positive integer."
+            exit 1
+          fi
+
+          if [[ "${TAG}" != "v${VERSION_NAME}" ]]; then
+            echo "::error::Tag '${TAG}' does not match VersionName '${VERSION_NAME}'. Expected tag: v${VERSION_NAME}."
+            exit 1
+          fi
+
+          echo "version=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "### Super Tool ${VERSION_NAME}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate plugin layout
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          required_files=(
+            "Plugins/SuperTool/SuperTool.uplugin"
+            "Plugins/SuperTool/Source/SuperTool/SuperTool.Build.cs"
+            "Plugins/SuperTool/Resources/Icon128.png"
+          )
+
+          for required_file in "${required_files[@]}"; do
+            if [[ ! -f "$required_file" ]]; then
+              echo "::error::Missing required plugin file: ${required_file}"
+              exit 1
+            fi
+          done
+
+          if git ls-tree -r --name-only HEAD -- Plugins/SuperTool \
+            | grep -qE '^Plugins/SuperTool/(Binaries|Intermediate|Saved|\.vs)/'; then
+            echo "::error::Build artifacts are tracked inside Plugins/SuperTool. Remove them before releasing."
+            exit 1
+          fi
+
+          if git ls-tree -r --name-only HEAD -- Plugins/SuperTool \
+            | grep -qE '(^|/)(\.DS_Store|Thumbs\.db)$|\.(tmp|log|bak)$'; then
+            echo "::error::Temporary or OS files are tracked inside Plugins/SuperTool."
+            exit 1
+          fi
+
+      - name: Package plugin
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION="${{ steps.version.outputs.version }}"
+          ZIP="SuperTool-${VERSION}.zip"
+
+          # Package only tracked files from the tag, with a single SuperTool/ root folder.
+          git archive --format=zip --prefix=SuperTool/ --output="$ZIP" "HEAD:Plugins/SuperTool"
+
+          ENTRIES="$(unzip -Z1 "$ZIP")"
+
+          for required_entry in \
+            "SuperTool/SuperTool.uplugin" \
+            "SuperTool/Source/SuperTool/SuperTool.Build.cs" \
+            "SuperTool/Resources/Icon128.png"; do
+            if ! grep -Fqx "$required_entry" <<< "$ENTRIES"; then
+              echo "::error::Archive is missing required entry: ${required_entry}"
+              exit 1
+            fi
+          done
+
+          if grep -qE '^SuperTool/(Binaries|Intermediate|Saved|\.vs)/' <<< "$ENTRIES"; then
+            echo "::error::Archive contains build or IDE artifacts."
+            exit 1
+          fi
+
+          mapfile -t TOP_LEVEL < <(printf '%s\n' "$ENTRIES" | cut -d/ -f1 | sort -u)
+          if [[ ${#TOP_LEVEL[@]} -ne 1 || "${TOP_LEVEL[0]}" != "SuperTool" ]]; then
+            echo "::error::Archive must contain exactly one top-level folder named SuperTool."
+            printf 'Found: %s\n' "${TOP_LEVEL[*]}"
+            exit 1
+          fi
+
+          sha256sum "$ZIP" > "${ZIP}.sha256"
+          SHA256="$(cut -d' ' -f1 "${ZIP}.sha256")"
+          SIZE="$(du -h "$ZIP" | cut -f1)"
+
+          echo "zip=${ZIP}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo ""
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| Version | ${VERSION} |"
+            echo "| Archive | \`${ZIP}\` |"
+            echo "| Size | ${SIZE} |"
+            echo "| SHA256 | \`${SHA256}\` |"
+            echo ""
+            echo "Archive contents:"
+            echo '```'
+            printf '%s\n' "$ENTRIES"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          TAG="${{ steps.version.outputs.tag }}"
+          VERSION="${{ steps.version.outputs.version }}"
+          ZIP="${{ steps.version.outputs.zip }}"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists; uploading assets with --clobber."
+            gh release upload "$TAG" "$ZIP" "${ZIP}.sha256" --clobber
+          else
+            create_args=(
+              --title "Super Tool ${VERSION}"
+              --generate-notes
+              --verify-tag
+            )
+
+            if [[ "$VERSION" == *-* ]]; then
+              create_args+=(--prerelease)
+            fi
+
+            gh release create "$TAG" "$ZIP" "${ZIP}.sha256" "${create_args[@]}"
+          fi
