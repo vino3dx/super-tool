@@ -1,15 +1,22 @@
+
 name: Release Super Tool
 
 on:
+  # 修改插件描述文件并推送到 master 时，检查版本号是否变化
   push:
-    tags:
-      - 'v*'
+    branches:
+      - master
+    paths:
+      - 'Plugins/SuperTool/SuperTool.uplugin'
+
+  # 支持在 GitHub Actions 页面手动发布
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: super-tool-release
   cancel-in-progress: false
 
 jobs:
@@ -19,18 +26,23 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - name: Checkout tag
+      # 1. 获取当前提交
+      - name: Checkout source
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
+      # 2. 读取版本号并检查是否需要发布
       - name: Read and validate plugin version
         id: version
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before || '' }}
         run: |
           set -euo pipefail
 
-          TAG="${GITHUB_REF_NAME}"
           MANIFEST="Plugins/SuperTool/SuperTool.uplugin"
 
           if [[ ! -f "$MANIFEST" ]]; then
@@ -41,30 +53,66 @@ jobs:
           VERSION_NAME="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["VersionName"])' "$MANIFEST")"
           VERSION_INT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["Version"])' "$MANIFEST")"
 
-          echo "Tag:         ${TAG}"
+          echo "Event:       ${EVENT_NAME}"
           echo "VersionName: ${VERSION_NAME}"
           echo "Version:     ${VERSION_INT}"
 
+          # 手动运行只允许从 master 发布
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$GITHUB_REF" != "refs/heads/master" ]]; then
+              echo "::error::Manual release must be run from master."
+              exit 1
+            fi
+
+            echo "Manual release requested."
+          else
+            # 自动触发：比较推送前后的 VersionName
+            PREVIOUS_VERSION=""
+
+            if [[ -n "$BEFORE_SHA" ]] && \
+               git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null && \
+               git cat-file -e "${BEFORE_SHA}:${MANIFEST}" 2>/dev/null; then
+
+              PREVIOUS_VERSION="$(git show "${BEFORE_SHA}:${MANIFEST}" | \
+                python3 -c 'import json,sys; print(json.load(sys.stdin)["VersionName"])')"
+            fi
+
+            echo "Previous version: ${PREVIOUS_VERSION:-none}"
+
+            if [[ "$VERSION_NAME" == "$PREVIOUS_VERSION" ]]; then
+              echo "VersionName unchanged. Skipping release."
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          # 检查版本格式
           if [[ ! "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::VersionName '${VERSION_NAME}' is not a valid release version (expected e.g. 4.6.0)."
+            echo "::error::Invalid VersionName: ${VERSION_NAME}"
             exit 1
           fi
 
           if [[ ! "$VERSION_INT" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::Version '${VERSION_INT}' must be a positive integer."
+            echo "::error::Version must be a positive integer."
             exit 1
           fi
 
-          if [[ "${TAG}" != "v${VERSION_NAME}" ]]; then
-            echo "::error::Tag '${TAG}' does not match VersionName '${VERSION_NAME}'. Expected tag: v${VERSION_NAME}."
+          TAG="v${VERSION_NAME}"
+
+          # 防止重复发布已经存在的版本
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "::error::Tag ${TAG} already exists. Please increment VersionName."
             exit 1
           fi
 
+          echo "publish=true" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_int=${VERSION_INT}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "### Super Tool ${VERSION_NAME}" >> "$GITHUB_STEP_SUMMARY"
 
+      # 3. 检查插件目录结构
       - name: Validate plugin layout
+        if: steps.version.outputs.publish == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -75,26 +123,28 @@ jobs:
             "Plugins/SuperTool/Resources/Icon128.png"
           )
 
-          for required_file in "${required_files[@]}"; do
-            if [[ ! -f "$required_file" ]]; then
-              echo "::error::Missing required plugin file: ${required_file}"
+          for file in "${required_files[@]}"; do
+            if [[ ! -f "$file" ]]; then
+              echo "::error::Missing required file: $file"
               exit 1
             fi
           done
 
-          if git ls-tree -r --name-only HEAD -- Plugins/SuperTool \
-            | grep -qE '^Plugins/SuperTool/(Binaries|Intermediate|Saved|\.vs)/'; then
-            echo "::error::Build artifacts are tracked inside Plugins/SuperTool. Remove them before releasing."
+          FILES="$(git ls-tree -r --name-only HEAD -- Plugins/SuperTool)"
+
+          if grep -qE '^Plugins/SuperTool/(Binaries|Intermediate|Saved|\.vs)/' <<< "$FILES"; then
+            echo "::error::Build artifacts detected."
             exit 1
           fi
 
-          if git ls-tree -r --name-only HEAD -- Plugins/SuperTool \
-            | grep -qE '(^|/)(\.DS_Store|Thumbs\.db)$|\.(tmp|log|bak)$'; then
-            echo "::error::Temporary or OS files are tracked inside Plugins/SuperTool."
+          if grep -qE '(^|/)(\.DS_Store|Thumbs\.db)$|\.(tmp|log|bak)$' <<< "$FILES"; then
+            echo "::error::Temporary files detected."
             exit 1
           fi
 
+      # 4. 打包插件
       - name: Package plugin
+        if: steps.version.outputs.publish == 'true'
         id: package
         shell: bash
         run: |
@@ -103,56 +153,60 @@ jobs:
           VERSION="${{ steps.version.outputs.version }}"
           ZIP="SuperTool-${VERSION}.zip"
 
-          # Package only tracked files from the tag, with a single SuperTool/ root folder.
-          git archive --format=zip --prefix=SuperTool/ --output="$ZIP" "HEAD:Plugins/SuperTool"
+          # 只打包插件目录中的 Git 跟踪文件
+          git archive \
+            --format=zip \
+            --prefix=SuperTool/ \
+            --output="$ZIP" \
+            "HEAD:Plugins/SuperTool"
 
           ENTRIES="$(unzip -Z1 "$ZIP")"
 
-          for required_entry in \
+          # 检查必要文件
+          for required in \
             "SuperTool/SuperTool.uplugin" \
             "SuperTool/Source/SuperTool/SuperTool.Build.cs" \
             "SuperTool/Resources/Icon128.png"; do
-            if ! grep -Fqx "$required_entry" <<< "$ENTRIES"; then
-              echo "::error::Archive is missing required entry: ${required_entry}"
+
+            if ! grep -Fqx "$required" <<< "$ENTRIES"; then
+              echo "::error::Archive missing required entry: $required"
               exit 1
             fi
           done
 
-          if grep -qE '^SuperTool/(Binaries|Intermediate|Saved|\.vs)/' <<< "$ENTRIES"; then
-            echo "::error::Archive contains build or IDE artifacts."
-            exit 1
-          fi
+          # 检查压缩包根目录
+          mapfile -t TOP_LEVEL < <(
+            printf '%s\n' "$ENTRIES" | cut -d/ -f1 | sort -u
+          )
 
-          mapfile -t TOP_LEVEL < <(printf '%s\n' "$ENTRIES" | cut -d/ -f1 | sort -u)
           if [[ ${#TOP_LEVEL[@]} -ne 1 || "${TOP_LEVEL[0]}" != "SuperTool" ]]; then
-            echo "::error::Archive must contain exactly one top-level folder named SuperTool."
-            printf 'Found: %s\n' "${TOP_LEVEL[*]}"
+            echo "::error::Invalid archive structure."
             exit 1
           fi
 
+          # 生成 SHA256 校验文件
           sha256sum "$ZIP" > "${ZIP}.sha256"
+
           SHA256="$(cut -d' ' -f1 "${ZIP}.sha256")"
           SIZE="$(du -h "$ZIP" | cut -f1)"
 
           echo "zip=${ZIP}" >> "$GITHUB_OUTPUT"
-          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
 
           {
+            echo "## Super Tool ${VERSION}"
             echo ""
             echo "| Item | Value |"
             echo "|---|---|"
             echo "| Version | ${VERSION} |"
-            echo "| Archive | \`${ZIP}\` |"
+            echo "| Internal Version | ${{ steps.version.outputs.version_int }} |"
+            echo "| Archive | ${ZIP} |"
             echo "| Size | ${SIZE} |"
-            echo "| SHA256 | \`${SHA256}\` |"
-            echo ""
-            echo "Archive contents:"
-            echo '```'
-            printf '%s\n' "$ENTRIES"
-            echo '```'
+            echo "| SHA256 | ${SHA256} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # 5. 创建 Tag 并发布 GitHub Release
       - name: Publish GitHub Release
+        if: steps.version.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -161,21 +215,22 @@ jobs:
 
           TAG="${{ steps.version.outputs.tag }}"
           VERSION="${{ steps.version.outputs.version }}"
-          ZIP="${{ steps.version.outputs.zip }}"
+          ZIP="${{ steps.package.outputs.zip }}"
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release ${TAG} already exists; uploading assets with --clobber."
-            gh release upload "$TAG" "$ZIP" "${ZIP}.sha256" --clobber
-          else
-            create_args=(
-              --title "Super Tool ${VERSION}"
-              --generate-notes
-              --verify-tag
-            )
+          CREATE_ARGS=(
+            --title "Super Tool ${VERSION}"
+            --generate-notes
+            --target "${GITHUB_SHA}"
+          )
 
-            if [[ "$VERSION" == *-* ]]; then
-              create_args+=(--prerelease)
-            fi
-
-            gh release create "$TAG" "$ZIP" "${ZIP}.sha256" "${create_args[@]}"
+          # 带有预发布标识的版本自动设置为 Pre-release
+          if [[ "$VERSION" == *-* ]]; then
+            CREATE_ARGS+=(--prerelease)
           fi
+
+          gh release create "$TAG" \
+            "$ZIP" \
+            "${ZIP}.sha256" \
+            "${CREATE_ARGS[@]}"
+
+          echo "Successfully published Super Tool ${VERSION}."
