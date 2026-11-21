@@ -3,98 +3,13 @@
 #include "Common/UdpSocketBuilder.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
+#include "SuperToolDataFormat.h"
 
 /** Maximum UDP payload size in bytes. UDP 最大有效负载（字节）。 */
 static constexpr int32 MaxUDPPayloadSize = 65507;
 
 /** Maximum datagrams handled per event-mode tick, prevents GameThread stalls. 每帧事件模式最多处理的数据报数量。 */
 static constexpr int32 MaxDatagramsPerEventTick = 32;
-
-/**
- * 严格解析 HEX 字符串，支持 "01 0A FF" 与 "010AFF"。
- * Strictly parse a HEX string. Accepts "01 0A FF" and "010AFF".
- */
-static bool ParseHexString(const FString& InString, TArray<uint8>& OutData, FString& OutError)
-{
-	OutData.Reset();
-	OutError.Reset();
-
-	TArray<TCHAR> Digits;
-	Digits.Reserve(InString.Len());
-
-	for (int32 Index = 0; Index < InString.Len(); ++Index)
-	{
-		const TCHAR Char = InString[Index];
-
-		if (FChar::IsWhitespace(Char))
-		{
-			continue;
-		}
-
-		Digits.Add(Char);
-	}
-
-	if (Digits.Num() == 0)
-	{
-		// 空串或纯空白视为零字节负载，与 4.5.1 行为一致
-		return true;
-	}
-
-	if ((Digits.Num() % 2) != 0)
-	{
-		OutError = FString::Printf(TEXT("HEX 位数必须为偶数，当前为 %d / HEX string must contain an even number of digits (got %d)."), Digits.Num(), Digits.Num());
-		return false;
-	}
-
-	auto HexValue = [](TCHAR Char, uint8& OutValue) -> bool
-	{
-		if (Char >= '0' && Char <= '9')
-		{
-			OutValue = static_cast<uint8>(Char - '0');
-			return true;
-		}
-
-		if (Char >= 'a' && Char <= 'f')
-		{
-			OutValue = static_cast<uint8>(Char - 'a' + 10);
-			return true;
-		}
-
-		if (Char >= 'A' && Char <= 'F')
-		{
-			OutValue = static_cast<uint8>(Char - 'A' + 10);
-			return true;
-		}
-
-		return false;
-	};
-
-	OutData.Reserve(Digits.Num() / 2);
-
-	for (int32 Index = 0; Index < Digits.Num(); Index += 2)
-	{
-		uint8 High = 0;
-		uint8 Low = 0;
-
-		if (!HexValue(Digits[Index], High))
-		{
-			OutError = FString::Printf(TEXT("非法 HEX 字符 '%c'（第 %d 位）/ Invalid HEX character '%c' at digit %d."), Digits[Index], Index + 1, Digits[Index], Index + 1);
-			OutData.Reset();
-			return false;
-		}
-
-		if (!HexValue(Digits[Index + 1], Low))
-		{
-			OutError = FString::Printf(TEXT("非法 HEX 字符 '%c'（第 %d 位）/ Invalid HEX character '%c' at digit %d."), Digits[Index + 1], Index + 2, Digits[Index + 1], Index + 2);
-			OutData.Reset();
-			return false;
-		}
-
-		OutData.Add(static_cast<uint8>((High << 4) | Low));
-	}
-
-	return true;
-}
 
 AUDP::AUDP()
 {
@@ -632,41 +547,8 @@ FString AUDP::BytesToString(
 	const TArray<uint8>& Data,
 	EUDPDataFormat Format) const
 {
-	switch (Format)
-	{
-	case EUDPDataFormat::UTF8:
-	{
-		// UTF8 转 FString
-		FUTF8ToTCHAR Convert(
-			reinterpret_cast<const ANSICHAR*>(Data.GetData()),
-			Data.Num());
-
-		return FString(Convert.Length(), Convert.Get());
-	}
-
-	case EUDPDataFormat::ANSI:
-	case EUDPDataFormat::ASCII:
-	{
-		// ANSI/ASCII 转 FString
-		return FString(
-			StringCast<TCHAR>(
-				reinterpret_cast<const ANSICHAR*>(Data.GetData()),
-				Data.Num()).Get());
-	}
-
-	case EUDPDataFormat::HEX:
-	{
-		// 转十六进制字符串
-		FString Hex;
-		for (uint8 B : Data)
-		{
-			Hex += FString::Printf(TEXT("%02X "), B);
-		}
-		return Hex.TrimEnd();
-	}
-	}
-
-	return TEXT("");
+	// 与 TCP 共用转换实现，行为与 4.5.x 一致
+	return SuperToolDataFormat::BytesToString(Data.GetData(), Data.Num(), Format);
 }
 
 bool AUDP::StringToBytes(
@@ -675,38 +557,6 @@ bool AUDP::StringToBytes(
 	TArray<uint8>& OutData,
 	FString& OutError) const
 {
-	OutError.Reset();
-
-	switch (Format)
-	{
-	case EUDPDataFormat::UTF8:
-	{
-		// FString 转 UTF8
-		FTCHARToUTF8 Conv(*InString);
-		OutData.Append(
-			reinterpret_cast<const uint8*>(Conv.Get()),
-			Conv.Length());
-		return true;
-	}
-
-	case EUDPDataFormat::ANSI:
-	case EUDPDataFormat::ASCII:
-	{
-		// FString 转 ANSI/ASCII
-		auto Converted = StringCast<ANSICHAR>(*InString);
-		OutData.Append(
-			reinterpret_cast<const uint8*>(Converted.Get()),
-			Converted.Length());
-		return true;
-	}
-
-	case EUDPDataFormat::HEX:
-	{
-		// 支持 "01 0A FF" 与 "010AFF"，非法输入返回明确错误
-		return ParseHexString(InString, OutData, OutError);
-	}
-	}
-
-	OutError = TEXT("未知的数据格式 / Unknown data format.");
-	return false;
+	// 支持 "01 0A FF" 与 "010AFF"，非法 HEX 输入返回明确错误
+	return SuperToolDataFormat::StringToBytes(InString, Format, OutData, OutError);
 }
