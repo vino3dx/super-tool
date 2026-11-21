@@ -25,7 +25,10 @@ public class SuperTool : ModuleRules
         // 私有依赖模块（只在CPP内部使用）
         PrivateDependencyModuleNames.AddRange(new string[]
         {
-            "WebSockets"    // WebSocket客户端（IWebSocket / FWebSocketsModule）
+            "WebSockets",      // WebSocket客户端（IWebSocket / FWebSocketsModule）
+            "HTTP",            // HTTP客户端（IHttpRequest / FHttpModule）
+            "Json",            // JSON序列化与解析（FJsonObject / FJsonSerializer）
+            "ApplicationCore"  // 剪贴板与系统应用工具（FPlatformApplicationMisc）
         });
     }
 }
