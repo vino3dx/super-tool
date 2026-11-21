@@ -9,9 +9,23 @@
 #include "Rendering/Texture2DResource.h"
 #include "Engine/TextureDefines.h"
 
-static FString GetAbsolutePath(const FString& Relative)
+static FString GetAbsolutePath(const FString& InPath)
 {
-    return FPaths::Combine(FPaths::ProjectDir(), Relative);
+    FString Trimmed = InPath.TrimStartAndEnd();
+    if (Trimmed.IsEmpty())
+    {
+        return FPaths::ProjectDir();
+    }
+
+    if (!FPaths::IsRelative(Trimmed))
+    {
+        FPaths::NormalizeFilename(Trimmed);
+        return Trimmed;
+    }
+
+    FString Combined = FPaths::Combine(FPaths::ProjectDir(), Trimmed);
+    FPaths::NormalizeFilename(Combined);
+    return Combined;
 }
 
 
@@ -60,31 +74,118 @@ UTexture2D* UFileTool::LoadTextureFromFile(const FString& FilePath)
         return nullptr;
     }
 
-    int32 Width = Wrapper->GetWidth();
-    int32 Height = Wrapper->GetHeight();
+    const int32 Width = Wrapper->GetWidth();
+    const int32 Height = Wrapper->GetHeight();
+    if (Width <= 0 || Height <= 0)
+    {
+        return nullptr;
+    }
 
     UTexture2D* Texture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8);
-
     if (!Texture)
+    {
+        return nullptr;
+    }
+
+    FTexturePlatformData* PlatformData = Texture->GetPlatformData();
+    if (!PlatformData || PlatformData->Mips.Num() == 0)
     {
         return nullptr;
     }
 
     Texture->CompressionSettings = TC_VectorDisplacementmap;
     Texture->SRGB = true;
+    Texture->NeverStream = true;
     Texture->SetFlags(RF_Transient);
 
-    FTexture2DMipMap& Mip = Texture->GetPlatformData()->Mips[0];
+    FTexture2DMipMap& Mip = PlatformData->Mips[0];
+    const int64 ExpectedBytes = static_cast<int64>(Width) * static_cast<int64>(Height) * 4;
+    if (RawData.Num() < ExpectedBytes)
+    {
+        return nullptr;
+    }
 
     void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE);
+    if (!Data)
+    {
+        Mip.BulkData.Unlock();
+        return nullptr;
+    }
 
-    FMemory::Memcpy(Data, RawData.GetData(), RawData.Num());
-
+    FMemory::Memcpy(Data, RawData.GetData(), ExpectedBytes);
     Mip.BulkData.Unlock();
 
     Texture->UpdateResource();
 
     return Texture;
+}
+
+bool UFileTool::SaveTextureToPNG(UTexture2D* Texture, const FString& FilePath)
+{
+    if (!Texture || FilePath.TrimStartAndEnd().IsEmpty())
+    {
+        return false;
+    }
+
+    FTexturePlatformData* PlatformData = Texture->GetPlatformData();
+    if (!PlatformData || PlatformData->Mips.Num() == 0)
+    {
+        return false;
+    }
+
+    if (PlatformData->PixelFormat != PF_B8G8R8A8)
+    {
+        return false;
+    }
+
+    const FTexture2DMipMap& Mip = PlatformData->Mips[0];
+    const int32 Width = Mip.SizeX;
+    const int32 Height = Mip.SizeY;
+    if (Width <= 0 || Height <= 0)
+    {
+        return false;
+    }
+
+    const int64 ExpectedBytes = static_cast<int64>(Width) * static_cast<int64>(Height) * 4;
+    const void* RawPixels = Mip.BulkData.LockReadOnly();
+    if (!RawPixels || Mip.BulkData.GetBulkDataSize() < ExpectedBytes)
+    {
+        Mip.BulkData.Unlock();
+        return false;
+    }
+
+    TArray<uint8> PixelCopy;
+    PixelCopy.SetNumUninitialized(static_cast<int32>(ExpectedBytes));
+    FMemory::Memcpy(PixelCopy.GetData(), RawPixels, ExpectedBytes);
+    Mip.BulkData.Unlock();
+
+    IImageWrapperModule& ImageModule =
+        FModuleManager::LoadModuleChecked<IImageWrapperModule>("ImageWrapper");
+    TSharedPtr<IImageWrapper> PngWrapper = ImageModule.CreateImageWrapper(EImageFormat::PNG);
+    if (!PngWrapper.IsValid())
+    {
+        return false;
+    }
+
+    if (!PngWrapper->SetRaw(PixelCopy.GetData(), PixelCopy.Num(), Width, Height, ERGBFormat::BGRA, 8))
+    {
+        return false;
+    }
+
+    const TArray64<uint8>& CompressedData = PngWrapper->GetCompressed(0);
+    if (CompressedData.Num() == 0)
+    {
+        return false;
+    }
+
+    const FString FullPath = GetAbsolutePath(FilePath);
+    const FString Directory = FPaths::GetPath(FullPath);
+    if (!Directory.IsEmpty())
+    {
+        IFileManager::Get().MakeDirectory(*Directory, true);
+    }
+
+    return FFileHelper::SaveArrayToFile(CompressedData, *FullPath);
 }
 
 
@@ -134,6 +235,8 @@ TArray<UTexture2D*> UFileTool::LoadAllExternalImages(const FString& RelativeFold
         ImagePaths.Append(Temp);
     }
 
+    ImagePaths.Sort();
+
     for (const FString& File : ImagePaths)
     {
         if (UTexture2D* Tex = LoadTextureFromFile(File))
@@ -164,6 +267,77 @@ FString UFileTool::ReadText(const FString& Path)
     return Result;
 }
 
+bool UFileTool::WriteText(const FString& Path, const FString& Content, bool bAppend)
+{
+    if (Path.TrimStartAndEnd().IsEmpty())
+    {
+        return false;
+    }
+
+    const FString FullPath = GetAbsolutePath(Path);
+    const FString Directory = FPaths::GetPath(FullPath);
+    if (!Directory.IsEmpty())
+    {
+        IFileManager::Get().MakeDirectory(*Directory, true);
+    }
+
+    const uint32 WriteFlags = bAppend ? FILEWRITE_Append : FILEWRITE_None;
+    return FFileHelper::SaveStringToFile(
+        Content,
+        *FullPath,
+        FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+        &IFileManager::Get(),
+        WriteFlags
+    );
+}
+
+bool UFileTool::DoesFileExist(const FString& Path)
+{
+    if (Path.TrimStartAndEnd().IsEmpty())
+    {
+        return false;
+    }
+
+    const FString FullPath = GetAbsolutePath(Path);
+    return FPaths::FileExists(FullPath);
+}
+
+TArray<FString> UFileTool::ListFilesInFolder(const FString& FolderPath, const FString& ExtensionFilter, bool bRecursive)
+{
+    TArray<FString> Files;
+    const FString Folder = GetAbsolutePath(FolderPath);
+
+    if (!IFileManager::Get().DirectoryExists(*Folder))
+    {
+        return Files;
+    }
+
+    FString Filter = ExtensionFilter.TrimStartAndEnd();
+    if (Filter.IsEmpty())
+    {
+        Filter = TEXT("*");
+    }
+
+    if (bRecursive)
+    {
+        IFileManager::Get().FindFilesRecursive(Files, *Folder, *Filter, true, false);
+    }
+    else
+    {
+        TArray<FString> LocalNames;
+        const FString SearchPattern = FPaths::Combine(Folder, Filter);
+        IFileManager::Get().FindFiles(LocalNames, *SearchPattern, true, false);
+        Files.Reserve(LocalNames.Num());
+        for (const FString& Name : LocalNames)
+        {
+            Files.Add(FPaths::Combine(Folder, Name));
+        }
+    }
+
+    Files.Sort();
+    return Files;
+}
+
 
 /*-----------------------------------------------------------
     批量TXT
@@ -184,6 +358,8 @@ TArray<FString> UFileTool::LoadAllExternalTexts(const FString& RelativeFolder)
         true,
         false
     );
+
+    TxtPaths.Sort();
 
     for (const FString& File : TxtPaths)
     {
@@ -279,7 +455,10 @@ TArray<FDataStructure> UFileTool::LoadAllExternalImagesAndTexts(const FString& R
     ImageMap.GetKeys(AllKeys);
     TextMap.GetKeys(AllKeys);
 
-    for (const FString& Key : AllKeys)
+    TArray<FString> SortedKeys = AllKeys.Array();
+    SortedKeys.Sort();
+
+    for (const FString& Key : SortedKeys)
     {
         FDataStructure Entry;
 

@@ -6,7 +6,20 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "Async/Async.h"
+#include "Runtime/Launch/Resources/Version.h"
 #include "SuperToolDataFormat.h"
+
+namespace
+{
+	inline void RemoveLeadingBytesNoShrink(TArray<uint8>& Buffer, int32 Count)
+	{
+#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 5)
+		Buffer.RemoveAt(0, Count, EAllowShrinking::No);
+#else
+		Buffer.RemoveAt(0, Count, false);
+#endif
+	}
+}
 
 /** Poll interval in seconds while connecting / connected. 连接中 / 已连接时的轮询间隔（秒）。 */
 static constexpr float TCPPollInterval = 0.01f;
@@ -323,7 +336,7 @@ void ATCPClient::PollReceive()
 
 			if (LineStart > 0)
 			{
-				LineBuffer.RemoveAt(0, LineStart, false);
+				RemoveLeadingBytesNoShrink(LineBuffer, LineStart);
 			}
 
 			if (LineBuffer.Num() > TCPMaxLineBytes)
@@ -436,7 +449,7 @@ bool ATCPClient::FlushSend()
 
 	if (Offset > 0)
 	{
-		SendQueue.RemoveAt(0, Offset, false);
+		RemoveLeadingBytesNoShrink(SendQueue, Offset);
 	}
 
 	return true;
