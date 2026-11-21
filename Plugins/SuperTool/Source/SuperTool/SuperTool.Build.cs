@@ -4,28 +4,28 @@ public class SuperTool : ModuleRules
 {
     public SuperTool(ReadOnlyTargetRules Target) : base(Target)
     {
-        // PCH Ê¹ÓÃÄ£Ê½
+        // PCH ä½¿ç”¨æ¨¡å¼
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-        // ¹«¹²ÒÀÀµÄ£¿é£¨À¶Í¼½Úµã¡¢ÔËĞĞÊ±¶¼¿ÉÒÔÊ¹ÓÃ£©
+        // å…¬å…±ä¾èµ–æ¨¡å—ï¼ˆè“å›¾èŠ‚ç‚¹ã€è¿è¡Œæ—¶éƒ½å¯ä»¥ä½¿ç”¨ï¼‰
         PublicDependencyModuleNames.AddRange(new string[]
         {
-            "Core",         // UEºËĞÄ
-            "CoreUObject",  // UObjectÏµÍ³
-            "Engine",       // ÒıÇæºËĞÄ
-            "Slate",        // UI¿ò¼Ü
-            "SlateCore",    // UIºËĞÄÄ£¿é
-            "RHI",          // äÖÈ¾Ó²¼ş½Ó¿Ú
-            "RenderCore",   // äÖÈ¾ºËĞÄÄ£¿é
-            "ImageWrapper", // Í¼Æ¬±àÂë/½âÂë£¨PNG JPGµÈ£©
-            "Networking",   // ÍøÂçÄ£¿é£¨×¢Òâ´óĞ¡Ğ´£©
-            "Sockets"       // SocketÍ¨ĞÅ£¨UDP/TCP£©
+            "Core",         // UEæ ¸å¿ƒ
+            "CoreUObject",  // UObjectç³»ç»Ÿ
+            "Engine",       // å¼•æ“æ ¸å¿ƒ
+            "Slate",        // UIæ¡†æ¶
+            "SlateCore",    // UIæ ¸å¿ƒæ¨¡å—
+            "RHI",          // æ¸²æŸ“ç¡¬ä»¶æ¥å£
+            "RenderCore",   // æ¸²æŸ“æ ¸å¿ƒæ¨¡å—
+            "ImageWrapper", // å›¾ç‰‡ç¼–ç /è§£ç ï¼ˆPNG JPGç­‰ï¼‰
+            "Networking",   // ç½‘ç»œæ¨¡å—ï¼ˆæ³¨æ„å¤§å°å†™ï¼‰
+            "Sockets"       // Socketé€šä¿¡ï¼ˆUDP/TCPï¼‰
         });
 
-        // Ë½ÓĞÒÀÀµÄ£¿é£¨Ö»ÔÚCPPÄÚ²¿Ê¹ÓÃ£©
+        // ç§æœ‰ä¾èµ–æ¨¡å—ï¼ˆåªåœ¨CPPå†…éƒ¨ä½¿ç”¨ï¼‰
         PrivateDependencyModuleNames.AddRange(new string[]
         {
-
+            "WebSockets"    // WebSocketå®¢æˆ·ç«¯ï¼ˆIWebSocket / FWebSocketsModuleï¼‰
         });
     }
 }
