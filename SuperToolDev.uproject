@@ -17,7 +17,8 @@
 		},
 		{
 			"Name": "SuperTool",
-			"Enabled": true
+			"Enabled": true,
+			"MarketplaceURL": "https://fab.com/s/8cc2582d9a39"
 		},
 		{
 			"Name": "LicenseManager",
