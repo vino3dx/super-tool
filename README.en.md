@@ -27,10 +27,15 @@ This repository ships two things:
 
 | Module | Blueprint entry point | Description |
 |---|---|---|
-| **UDP Communication** | Actor `UDP` | Open a UDP receiver, send datagrams; UTF-8 / ANSI / ASCII / HEX payload formats |
-| **External File Loading** | Library `FileTool` | Load PNG / JPG / JPEG from disk into `Texture2D` at runtime, read TXT files, batch-load with image/text pairing |
-| **Window Control** | Library `WindowTool` | Read and set the game window position and size at runtime |
-| **INI Configuration** | Library `ConfigLibrary` | Read and write INI keys; project directory in editor, executable directory once packaged |
+| **UDP Communication** | Actor `UDP` | Open a UDP receiver, send datagrams (including broadcast and event mode); UTF-8 / ANSI / ASCII / HEX formats |
+| **TCP Communication** | Actor `TCPClient` | Non-blocking TCP client with async DNS, Raw / NewLine framing, send queue, and Blueprint events |
+| **WebSocket Communication** | Actor `WebSocketClient` | Built on the engine `WebSockets` module for connect/disconnect, UTF-8 text messaging, and Blueprint events |
+| **HTTP Client** | Async nodes `Send HTTP Request` / `Download File HTTP` | Send async HTTP/HTTPS requests (`GET`/`POST`/`PUT`/`DELETE`/`PATCH`/`HEAD`) and download files with progress from any Blueprint |
+| **JSON Utility** | Library `JsonTool` | Validate/format JSON and read/write/remove fields via dot paths and array indices (e.g. `items[0].title`) |
+| **External File Loading** | Library `FileTool` | Load/export PNG/JPG textures, read/write TXT, check existence, list sorted files, and batch-load paired image/text data |
+| **Window Control** | Library `WindowTool` | Control window position, size, title, always-on-top, minimize/maximize/restore, and multi-monitor placement |
+| **INI Configuration** | Library `ConfigLibrary` | Read/write String/Int/Float/Bool INI values, check/remove keys; supports both relative and absolute paths |
+| **System Utility** | Library `SystemTool` | Clipboard, external process launch, open URL/folder, command-line arguments, env vars, Unix timestamps, machine name, and Base64 |
 
 ### 2.1 UDP Communication
 
@@ -87,7 +92,43 @@ Library `ConfigLibrary`. Nodes live under `SuperTool|Config`.
 | `Read Config` | Inputs: `File Name`, `Section`, `Key`, `Default Value`. Returns `Default Value` when the file or key is missing |
 | `Write Config` | Inputs: `File Name`, `Section`, `Key`, `Value`. Creates the file if it does not exist, then writes to disk |
 
-Path rules: `FPaths::ProjectDir()` in the editor, `FPaths::LaunchDir()` (executable folder) in a packaged build.
+Path rules: `FPaths::ProjectDir()` in the editor, `FPaths::LaunchDir()` (executable folder) in a packaged build; absolute paths are also supported. Additional nodes include `Write Config (Checked)`, typed `Read/Write Config Int/Float/Bool`, `Has Config Key`, and `Remove Config Key`.
+
+### 2.5 HTTP Client
+
+Async Blueprint nodes under `SuperTool|HTTP` (usable in any Blueprint without placing an Actor):
+
+| Node | Description |
+|---|---|
+| `Send HTTP Request` | Async HTTP/HTTPS request (`GET`/`POST`/`PUT`/`DELETE`/`PATCH`/`HEAD`, custom headers, body, timeout) with `OnSuccess` and `OnFailed` pins |
+| `Download File HTTP` | Async file download to local disk (auto-creates parent directories) with `OnProgress`, `OnSuccess`, and `OnFailed` pins |
+
+### 2.6 JSON Utility
+
+Library `JsonTool` under `SuperTool|JSON`, supporting dot paths and array indices (e.g. `user.profile.name`, `items[0].title`):
+
+| Node | Description |
+|---|---|
+| `Is Valid JSON` / `Format JSON` | Validate JSON syntax; pretty-print or compact |
+| `Has JSON Field` | Check if a path exists |
+| `Get JSON String` / `Int` / `Float` / `Bool` / `Array` | Read typed values by path (objects/arrays serialize to compact JSON; empty path reads root arrays) |
+| `Set JSON String` / `Int` / `Float` / `Bool` | Set or insert fields by path (empty input starts from `{}`, intermediate objects auto-created) |
+| `Remove JSON Field` / `Make JSON From Map` | Remove a field by path or build a JSON object from `Map<String, String>` |
+
+### 2.7 System Utility
+
+Library `SystemTool` under `SuperTool|System`:
+
+| Node | Description |
+|---|---|
+| `Copy Text To Clipboard` / `Paste Text From Clipboard` | Read and write system clipboard text |
+| `Launch External Process` | Launch an external executable asynchronously with arguments and optional hidden window |
+| `Open URL In Browser` / `Open Folder In Explorer` | Open `http://`/`https://` URLs in the default browser or open folders in OS explorer |
+| `Get Command Line Argument` / `Has Command Line Flag` | Read `-Key=Value` arguments and `-Flag` switches from the process command line |
+| `Get Environment Variable` | Read OS environment variables |
+| `Get Unix Timestamp (Seconds)` / `(Milliseconds)` / `Get Formatted Local Time` | Get UTC Unix timestamps and formatted local date/time |
+| `Get Machine Name` / `Get Project Or Launch Directory` | Get local host name and unified runtime base directory |
+| `Base64 Encode` / `Base64 Decode` | Encode/decode UTF-8 text and Base64 |
 
 ---
 

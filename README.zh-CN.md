@@ -27,10 +27,15 @@ Super Tool 是一款面向虚幻引擎开发者的实用工具插件。它把四
 
 | 模块 | 蓝图入口 | 说明 |
 |---|---|---|
-| **UDP 通信** | Actor `UDP` | 创建 UDP 接收端、发送数据报；支持 UTF-8 / ANSI / ASCII / HEX 四种数据格式 |
-| **外部文件加载** | 函数库 `FileTool` | 运行时从磁盘加载 PNG / JPG / JPEG 为 `Texture2D`，读取 TXT 文本，支持按文件名配对批量加载 |
-| **窗口控制** | 函数库 `WindowTool` | 运行时读取与设置游戏窗口的位置、尺寸 |
-| **INI 配置** | 函数库 `ConfigLibrary` | 读写 INI 配置文件，编辑器下定位项目目录，打包后定位可执行文件目录 |
+| **UDP 通信** | Actor `UDP` | 创建 UDP 接收端、发送数据报（含广播与事件模式）；支持 UTF-8 / ANSI / ASCII / HEX 四种数据格式 |
+| **TCP 通信** | Actor `TCPClient` | 轻量非阻塞 TCP 客户端，支持异步 DNS、Raw / 按行分帧、发送队列与蓝图事件 |
+| **WebSocket 通信** | Actor `WebSocketClient` | 基于引擎 `WebSockets` 模块提供连接、断开、UTF-8 文本收发与蓝图事件 |
+| **HTTP 客户端** | 异步节点 `Send HTTP Request` / `Download File HTTP` | 无需放置 Actor，在任意蓝图中发送异步 HTTP/HTTPS 请求（GET/POST/PUT/DELETE/PATCH/HEAD）与带进度的文件下载 |
+| **JSON 工具** | 函数库 `JsonTool` | 校验、格式化 JSON，支持点号路径与数组下标（如 `items[0].title`）读写、删除字段及 Map 转 JSON |
+| **外部文件加载** | 函数库 `FileTool` | 运行时加载 PNG / JPG / JPEG 为 `Texture2D`、读写 TXT、存在检查、目录列举及按文件名配对排序加载（支持相对与绝对路径） |
+| **窗口控制** | 函数库 `WindowTool` | 运行时读取与设置游戏窗口的位置、尺寸、标题、置顶、最小化/最大化/还原及查询显示器数量 |
+| **INI 配置** | 函数库 `ConfigLibrary` | 读写 INI 配置文件（支持 String/Int/Float/Bool、存在检查与删除键，兼容相对与绝对路径） |
+| **系统工具** | 函数库 `SystemTool` | 剪贴板读写、启动外部进程、打开网页/文件夹、读取命令行参数与环境变量、Unix 时间戳、主机名与 Base64 编解码 |
 
 ### 2.1 UDP 通信
 
@@ -54,12 +59,16 @@ Super Tool 是一款面向虚幻引擎开发者的实用工具插件。它把四
 
 | 节点 | 说明 |
 |---|---|
-| `Read Text` | 读取单个 TXT 文件，返回字符串；文件不存在时返回空字符串 |
-| `Load All External Texts` | 递归读取文件夹内所有 `*.txt`，返回字符串数组 |
+| `Read Text` | 读取单个 TXT 文件，返回字符串；支持相对路径与绝对路径，文件不存在时返回空字符串 |
+| `Write Text` | 写入 UTF-8 文本到文件（自动创建父目录），支持覆盖或追加，返回是否成功 |
+| `Does File Exist` | 检查指定相对路径或绝对路径的文件是否存在 |
+| `List Files In Folder` | 按字母顺序递归或非递归列出目录内匹配通配符（如 `*.png`）的文件路径 |
+| `Load All External Texts` | 递归读取文件夹内所有 `*.txt`（按路径排序），返回字符串数组 |
 | `Load Texture From File` | 从**绝对路径**加载图片为 `Texture2D` |
-| `Load Single External Image As Texture` | 从项目相对路径加载单张图片为 `Texture2D` |
-| `Load All External Images` | 递归加载文件夹内所有 `*.png` / `*.jpg` / `*.jpeg`，返回 `Texture2D` 数组 |
-| `Load All External Images And Texts` | 按**文件名（不含扩展名）**把图片与 TXT 配对，返回 `FDataStructure` 数组 |
+| `Save Texture To PNG` | 将内存中的 `Texture2D`（`PF_B8G8R8A8`）导出为本地 PNG 图片文件（自动创建父目录） |
+| `Load Single External Image As Texture` | 加载单张图片为 `Texture2D`（支持相对与绝对路径） |
+| `Load All External Images` | 递归加载文件夹内所有 `*.png` / `*.jpg` / `*.jpeg`（按路径排序），返回 `Texture2D` 数组 |
+| `Load All External Images And Texts` | 按**文件名（不含扩展名）**配对图片与 TXT 并按文件名排序，返回 `FDataStructure` 数组 |
 
 `FDataStructure` 结构：`Title`（文件名）、`Content`（TXT 内容）、`Image`（对应的 `Texture2D`）。
 
@@ -75,6 +84,12 @@ Super Tool 是一款面向虚幻引擎开发者的实用工具插件。它把四
 | `Set Window Size` | 设置窗口宽高（`Width`、`Height`） |
 | `Get Window Position` | 返回窗口左上角坐标（`FVector2D`） |
 | `Get Window Size` | 返回窗口尺寸（`FVector2D`） |
+| `Set Window Title` | 动态修改游戏窗口标题 |
+| `Set Window Always On Top` | 设置游戏窗口是否始终置顶（Win64） |
+| `Minimize Window` / `Maximize Window` / `Restore Window` | 最小化、最大化或还原游戏窗口 |
+| `Get Display Monitor Count` | 获取当前已连接的显示器数量 |
+| `Get Display Monitors` | 获取所有已连接显示器的名称、原生分辨率、工作区坐标/尺寸与是否主屏 |
+| `Move Window To Monitor` | 将游戏窗口移动到指定索引的显示器，可选自动铺满该显示器工作区 |
 
 该功能通过引擎主窗口（`SWindow`）实现，适用于窗口化运行场景（如多屏拼接、异形屏、固定位置的展示机）。独占全屏模式下窗口不可移动。
 
@@ -85,9 +100,49 @@ Super Tool 是一款面向虚幻引擎开发者的实用工具插件。它把四
 | 节点 | 说明 |
 |---|---|
 | `Read Config` | 参数：`File Name`、`Section`、`Key`、`Default Value`；文件或键不存在时返回 `Default Value` |
-| `Write Config` | 参数：`File Name`、`Section`、`Key`、`Value`；文件不存在会自动创建并写盘 |
+| `Write Config` / `Write Config (Checked)` | 写入配置字符串，自动创建父目录与文件；`Checked` 版本返回 `bool` 反馈写盘结果 |
+| `Read Config Int` / `Float` / `Bool` | 按类型读取 INI 配置值并支持默认值回退 |
+| `Write Config Int` / `Float` / `Bool` | 按类型写入 INI 配置值并返回是否成功 |
+| `Has Config Key` / `Remove Config Key` | 检查指定键是否存在，或从配置文件中移除该键 |
 
 路径规则：编辑器下为项目目录（`FPaths::ProjectDir()`），打包后为可执行文件目录（`FPaths::LaunchDir()`）。
+
+### 2.5 HTTP 客户端
+
+异步蓝图节点，位于蓝图分类 `SuperTool|HTTP`，可在任意蓝图（含 Widget / Actor / 关卡蓝图）中直接调用，无需放置 Actor：
+
+| 节点 | 说明 |
+|---|---|
+| `Send HTTP Request` | 发送异步 HTTP/HTTPS 请求（支持 `GET` / `POST` / `PUT` / `DELETE` / `PATCH` / `HEAD`、自定义 Headers、请求体与超时），提供 `OnSuccess`（含状态码、响应体、响应头）与 `OnFailed` 引脚 |
+| `Download File HTTP` | 异步下载远程文件到本地磁盘（自动创建父目录，支持相对与绝对路径），提供 `OnProgress`、`OnSuccess`、`OnFailed` 引脚 |
+
+### 2.6 JSON 工具
+
+函数库 `JsonTool`，节点位于蓝图分类 `SuperTool|JSON`，支持点号嵌套路径与数组下标（如 `user.profile.name`、`items[0].title`）：
+
+| 节点 | 说明 |
+|---|---|
+| `Is Valid JSON` / `Format JSON` | 校验 JSON 合法性；美化（带缩进）或压缩为单行 |
+| `Has JSON Field` | 检查指定路径字段是否存在 |
+| `Get JSON String` / `Int` / `Float` / `Bool` / `Array` | 按路径读取对应类型值（子对象/数组可自动序列化为紧凑 JSON 字符串；`Get JSON Array` 路径留空可读取根级数组） |
+| `Set JSON String` / `Int` / `Float` / `Bool` | 按路径写入或新增字段（空输入默认从 `{}` 构建，中间对象自动创建） |
+| `Remove JSON Field` | 删除指定路径字段 |
+| `Make JSON From Map` | 将 `Map<String, String>` 快速构建为 JSON 对象字符串 |
+
+### 2.7 系统工具
+
+函数库 `SystemTool`，节点位于蓝图分类 `SuperTool|System`：
+
+| 节点 | 说明 |
+|---|---|
+| `Copy Text To Clipboard` / `Paste Text From Clipboard` | 读写系统剪贴板文本 |
+| `Launch External Process` | 非阻塞启动外部可执行程序，支持参数与隐藏窗口并返回进程 ID |
+| `Open URL In Browser` / `Open Folder In Explorer` | 在默认浏览器打开 `http://`/`https://` 链接，或在资源管理器打开指定文件夹 |
+| `Get Command Line Argument` / `Has Command Line Flag` | 读取 `-Key=Value` 启动参数与 `-Flag` 启动开关（适合展厅多机启动配置） |
+| `Get Environment Variable` | 读取系统环境变量 |
+| `Get Unix Timestamp (Seconds)` / `(Milliseconds)` / `Get Formatted Local Time` | 获取 UTC Unix 时间戳（秒/毫秒）及自定义格式本地时间 |
+| `Get Machine Name` / `Get Project Or Launch Directory` | 获取本机主机名与统一运行时基准目录 |
+| `Base64 Encode` / `Base64 Decode` | UTF-8 文本与 Base64 双向编解码 |
 
 ---
 
