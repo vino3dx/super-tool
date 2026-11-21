@@ -12,14 +12,14 @@
 UENUM(BlueprintType)
 enum class EUDPDataFormat : uint8
 {
-	/** UTF-8 text. / UTF-8 文本。 */
-	UTF8  UMETA(DisplayName = "UTF-8 String", ToolTip = "UTF-8 encoded text. / UTF-8 编码文本。"),
-	/** ANSI text. / ANSI 文本。 */
-	ANSI  UMETA(DisplayName = "ANSI String", ToolTip = "ANSI encoded text. / ANSI 编码文本。"),
-	/** ASCII text. / ASCII 文本。 */
-	ASCII UMETA(DisplayName = "ASCII String", ToolTip = "ASCII encoded text. / ASCII 编码文本。"),
-	/** Hex text, e.g. "01 0A FF" or "010AFF". / 十六进制文本，例如 "01 0A FF" 或 "010AFF"。 */
-	HEX   UMETA(DisplayName = "Hex String", ToolTip = "Hex text, e.g. '01 0A FF' or '010AFF'. / 十六进制文本，例如 '01 0A FF' 或 '010AFF'。")
+	/** UTF-8 encoded text. / UTF-8 编码文本。 */
+	UTF8  UMETA(DisplayName = "UTF-8 String"),
+	/** ANSI encoded text. / ANSI 编码文本。 */
+	ANSI  UMETA(DisplayName = "ANSI String"),
+	/** ASCII encoded text. / ASCII 编码文本。 */
+	ASCII UMETA(DisplayName = "ASCII String"),
+	/** Hex text, e.g. '01 0A FF' or '010AFF'. / 十六进制文本，例如 '01 0A FF' 或 '010AFF'。 */
+	HEX   UMETA(DisplayName = "Hex String")
 };
 
 /**

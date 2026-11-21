@@ -15,10 +15,10 @@ class FInternetAddr;
 UENUM(BlueprintType)
 enum class ETCPMessageFraming : uint8
 {
-	/** Deliver data as it arrives. / 收到多少数据就触发多少，不拆分。 */
-	None    UMETA(DisplayName = "None (Raw Stream)", ToolTip = "Deliver data as it arrives; one message may be split or merged. / 收到多少数据就触发多少，一条消息可能被拆分或合并。"),
+	/** Deliver data as it arrives; one message may be split or merged. / 收到多少数据就触发多少，一条消息可能被拆分或合并。 */
+	None    UMETA(DisplayName = "None (Raw Stream)"),
 	/** One event per line ending with LF; a trailing CR is removed. / 按换行符 LF 拆分，每行触发一次，自动去掉行尾 CR。 */
-	NewLine UMETA(DisplayName = "New Line (LF)", ToolTip = "One event per line ending with LF; a trailing CR is removed. / 按换行符 LF 拆分，每行触发一次，自动去掉行尾 CR。")
+	NewLine UMETA(DisplayName = "New Line (LF)")
 };
 
 /** Fired when the connection is established. 连接建立成功时触发。 */
