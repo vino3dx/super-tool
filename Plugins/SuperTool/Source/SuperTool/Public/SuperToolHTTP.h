@@ -4,6 +4,8 @@
 #include "Kismet/BlueprintAsyncActionBase.h"
 #include "SuperToolHTTP.generated.h"
 
+class UTexture2D;
+
 #ifdef DELETE
 #undef DELETE
 #endif
@@ -57,6 +59,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FHTTPDownloadSuccessSignature, cons
 
 /** Fired when an HTTP file download fails. HTTP 文件下载失败时触发。 */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FHTTPDownloadFailedSignature, int32, StatusCode, const FString&, ErrorMessage);
+
+/** Fired when an HTTP image download and texture decode succeeds. HTTP 图片下载并解码为 Texture2D 成功时触发。 */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FHTTPDownloadImageSuccessSignature, UTexture2D*, Texture, int32, Width, int32, Height);
 
 /**
  * Async Blueprint node for sending HTTP/HTTPS requests without placing an actor in the level.
@@ -175,6 +180,46 @@ private:
 	FString TargetSavePath;
 	TMap<FString, FString> RequestHeaders;
 	float RequestTimeout = 60.0f;
+
+	TWeakObjectPtr<UObject> CachedWorldContext;
+};
+
+/**
+ * Async Blueprint node for downloading a remote image via HTTP/HTTPS and decoding it into a Texture2D off the game thread.
+ * 异步 HTTP/HTTPS 图片下载蓝图节点：下载网络图片并在后台线程解码，返回可直接用于 UI/材质的 Texture2D。
+ */
+UCLASS()
+class SUPERTOOL_API UHTTPDownloadImageAsyncAction : public UBlueprintAsyncActionBase
+{
+	GENERATED_BODY()
+
+public:
+	/** Fired when the image is downloaded and decoded into a Texture2D. 图片下载并解码成功时触发。 */
+	UPROPERTY(BlueprintAssignable, Category = "SuperTool|HTTP")
+	FHTTPDownloadImageSuccessSignature OnSuccess;
+
+	/** Fired when the download or image decoding fails. 下载或图片解码失败时触发。 */
+	UPROPERTY(BlueprintAssignable, Category = "SuperTool|HTTP")
+	FHTTPDownloadFailedSignature OnFailed;
+
+	/**
+	 * Download an image (PNG/JPG/JPEG/BMP/TGA) from an HTTP/HTTPS URL and decode it into a Texture2D.
+	 * 从 HTTP/HTTPS 地址异步下载图片并解码为 Texture2D（后台解码，不阻塞游戏线程）。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|HTTP", meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContextObject", DisplayName = "Download Image As Texture", AutoCreateRefTerm = "Headers"))
+	static UHTTPDownloadImageAsyncAction* DownloadImageHTTP(
+		UObject* WorldContextObject,
+		const FString& URL,
+		const TMap<FString, FString>& Headers,
+		float TimeoutSeconds = 30.0f
+	);
+
+	virtual void Activate() override;
+
+private:
+	FString TargetURL;
+	TMap<FString, FString> RequestHeaders;
+	float RequestTimeout = 30.0f;
 
 	TWeakObjectPtr<UObject> CachedWorldContext;
 };
