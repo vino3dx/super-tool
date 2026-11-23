@@ -1,11 +1,22 @@
 #include "SuperToolHTTP.h"
 #include "SuperToolCompat.h"
+#include "Async/Async.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
+#include "Modules/ModuleManager.h"
+#include "IImageWrapper.h"
+#include "IImageWrapperModule.h"
+#include "Engine/Texture2D.h"
+#include "Engine/TextureDefines.h"
+#include "TextureResource.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
+
+#if SUPERTOOL_UE_VERSION_AT_LEAST(5, 1, 0)
+#include "ImageCore.h"
+#endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogSuperToolHTTP, Log, All);
 
@@ -378,6 +389,210 @@ void UHTTPDownloadFileAsyncAction::Activate()
 	{
 		const FString Error = FString::Printf(
 			TEXT("无法启动文件下载请求: %s / Failed to start HTTP download request: %s"),
+			*TargetURL, *TargetURL);
+		UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
+		OnFailed.Broadcast(0, Error);
+		SetReadyToDestroy();
+	}
+}
+
+// ============================================================================
+// UHTTPDownloadImageAsyncAction
+// ============================================================================
+
+UHTTPDownloadImageAsyncAction* UHTTPDownloadImageAsyncAction::DownloadImageHTTP(
+	UObject* WorldContextObject,
+	const FString& URL,
+	const TMap<FString, FString>& Headers,
+	float TimeoutSeconds)
+{
+	UHTTPDownloadImageAsyncAction* Action = NewObject<UHTTPDownloadImageAsyncAction>();
+	Action->CachedWorldContext = WorldContextObject;
+	Action->TargetURL = URL.TrimStartAndEnd();
+	Action->RequestHeaders = Headers;
+	Action->RequestTimeout = TimeoutSeconds;
+	return Action;
+}
+
+void UHTTPDownloadImageAsyncAction::Activate()
+{
+	if (CachedWorldContext.IsValid())
+	{
+		RegisterWithGameInstance(CachedWorldContext.Get());
+	}
+
+	if (!SuperToolHTTPInternal::IsValidHttpURL(TargetURL))
+	{
+		const FString Error = FString::Printf(
+			TEXT("非法图片 URL（必须以 http:// 或 https:// 开头）: %s / Invalid image URL: %s"),
+			*TargetURL, *TargetURL);
+		UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
+		OnFailed.Broadcast(0, Error);
+		SetReadyToDestroy();
+		return;
+	}
+
+	// 在游戏线程获取 ImageWrapper 模块指针供后台线程解码使用
+	IImageWrapperModule* ImageModulePtr = &FModuleManager::LoadModuleChecked<IImageWrapperModule>("ImageWrapper");
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(TargetURL);
+	Request->SetVerb(TEXT("GET"));
+
+	if (RequestTimeout > 0.0f)
+	{
+		Request->SetTimeout(RequestTimeout);
+	}
+
+	for (const TPair<FString, FString>& Pair : RequestHeaders)
+	{
+		if (!Pair.Key.IsEmpty())
+		{
+			Request->SetHeader(Pair.Key, Pair.Value);
+		}
+	}
+
+	TWeakObjectPtr<UHTTPDownloadImageAsyncAction> WeakSelf(this);
+	Request->OnProcessRequestComplete().BindLambda(
+		[WeakSelf, ImageModulePtr](FHttpRequestPtr Req, FHttpResponsePtr Response, bool bConnectedSuccessfully)
+		{
+			UHTTPDownloadImageAsyncAction* Self = WeakSelf.Get();
+			if (!Self)
+			{
+				return;
+			}
+
+			if (!bConnectedSuccessfully || !Response.IsValid())
+			{
+				const FString Error = FString::Printf(
+					TEXT("图片下载失败（网络错误或超时）: %s / Image download failed (network error or timeout): %s"),
+					*Self->TargetURL, *Self->TargetURL);
+				UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
+				Self->OnFailed.Broadcast(0, Error);
+				Self->SetReadyToDestroy();
+				return;
+			}
+
+			const int32 StatusCode = Response->GetResponseCode();
+			if (!EHttpResponseCodes::IsOk(StatusCode))
+			{
+				const FString Error = FString::Printf(
+					TEXT("图片下载失败，服务器返回状态码 %d / Image download failed with HTTP status %d."),
+					StatusCode, StatusCode);
+				UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s (%s)"), *Error, *Self->TargetURL);
+				Self->OnFailed.Broadcast(StatusCode, Error);
+				Self->SetReadyToDestroy();
+				return;
+			}
+
+			TArray<uint8> ImageBytes = Response->GetContent();
+			if (ImageBytes.Num() == 0)
+			{
+				Self->OnFailed.Broadcast(StatusCode, TEXT("下载的图片内容为空 / Downloaded image content is empty."));
+				Self->SetReadyToDestroy();
+				return;
+			}
+
+			const FString CapturedURL = Self->TargetURL;
+			Async(EAsyncExecution::ThreadPool, [WeakSelf, ImageModulePtr, StatusCode, CapturedURL, Bytes = MoveTemp(ImageBytes)]()
+			{
+				int32 Width = 0;
+				int32 Height = 0;
+				TArray64<uint8> RawBGRA;
+				bool bDecoded = false;
+
+				if (ImageModulePtr)
+				{
+#if SUPERTOOL_UE_VERSION_AT_LEAST(5, 1, 0)
+					FImage DecodedImage;
+					if (ImageModulePtr->DecompressImage(Bytes.GetData(), Bytes.Num(), DecodedImage)
+						&& DecodedImage.SizeX > 0 && DecodedImage.SizeY > 0)
+					{
+						if (DecodedImage.Format != ERawImageFormat::BGRA8 || DecodedImage.GammaSpace != EGammaSpace::sRGB)
+						{
+							DecodedImage.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+						}
+						Width = DecodedImage.SizeX;
+						Height = DecodedImage.SizeY;
+						RawBGRA = MoveTemp(DecodedImage.RawData);
+						bDecoded = RawBGRA.Num() >= static_cast<int64>(Width) * static_cast<int64>(Height) * 4;
+					}
+#else
+					EImageFormat Format = ImageModulePtr->DetectImageFormat(Bytes.GetData(), Bytes.Num());
+					if (Format != EImageFormat::Invalid)
+					{
+						TSharedPtr<IImageWrapper> Wrapper = ImageModulePtr->CreateImageWrapper(Format);
+						if (Wrapper.IsValid()
+							&& Wrapper->SetCompressed(Bytes.GetData(), Bytes.Num())
+							&& Wrapper->GetRaw(ERGBFormat::BGRA, 8, RawBGRA))
+						{
+							Width = Wrapper->GetWidth();
+							Height = Wrapper->GetHeight();
+							bDecoded = Width > 0 && Height > 0
+								&& RawBGRA.Num() >= static_cast<int64>(Width) * static_cast<int64>(Height) * 4;
+						}
+					}
+#endif
+				}
+
+				AsyncTask(ENamedThreads::GameThread, [WeakSelf, StatusCode, CapturedURL, bDecoded, Width, Height, MovedBGRA = MoveTemp(RawBGRA)]()
+				{
+					UHTTPDownloadImageAsyncAction* Target = WeakSelf.Get();
+					if (!Target)
+					{
+						return;
+					}
+
+					if (!bDecoded)
+					{
+						const FString Error = FString::Printf(
+							TEXT("网络图片解码失败: %s / Failed to decode downloaded image: %s"),
+							*CapturedURL, *CapturedURL);
+						UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
+						Target->OnFailed.Broadcast(StatusCode, Error);
+						Target->SetReadyToDestroy();
+						return;
+					}
+
+					UTexture2D* Texture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8);
+					FTexturePlatformData* PlatformData = Texture ? Texture->GetPlatformData() : nullptr;
+					if (!Texture || !PlatformData || PlatformData->Mips.Num() == 0)
+					{
+						Target->OnFailed.Broadcast(StatusCode, TEXT("创建 Texture2D 失败 / Failed to create Texture2D."));
+						Target->SetReadyToDestroy();
+						return;
+					}
+
+					Texture->CompressionSettings = TC_VectorDisplacementmap;
+					Texture->SRGB = true;
+					Texture->NeverStream = true;
+					Texture->SetFlags(RF_Transient);
+
+					const int64 ExpectedBytes = static_cast<int64>(Width) * static_cast<int64>(Height) * 4;
+					FTexture2DMipMap& Mip = PlatformData->Mips[0];
+					void* Dest = Mip.BulkData.Lock(LOCK_READ_WRITE);
+					if (!Dest)
+					{
+						Mip.BulkData.Unlock();
+						Target->OnFailed.Broadcast(StatusCode, TEXT("锁定纹理内存失败 / Failed to lock texture mip data."));
+						Target->SetReadyToDestroy();
+						return;
+					}
+
+					FMemory::Memcpy(Dest, MovedBGRA.GetData(), ExpectedBytes);
+					Mip.BulkData.Unlock();
+					Texture->UpdateResource();
+
+					Target->OnSuccess.Broadcast(Texture, Width, Height);
+					Target->SetReadyToDestroy();
+				});
+			});
+		});
+
+	if (!Request->ProcessRequest())
+	{
+		const FString Error = FString::Printf(
+			TEXT("无法启动图片下载请求: %s / Failed to start HTTP image download request: %s"),
 			*TargetURL, *TargetURL);
 		UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
 		OnFailed.Broadcast(0, Error);
