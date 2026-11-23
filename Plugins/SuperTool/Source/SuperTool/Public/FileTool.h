@@ -7,6 +7,7 @@
 #include "FileTool.generated.h"
 
 class UTextureRenderTarget2D;
+class USoundWave;
 
 /** Fired when async texture loading succeeds. 异步加载外部图片成功时触发。 */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FLoadTextureAsyncSuccessSignature, UTexture2D*, Texture, int32, Width, int32, Height);
@@ -253,6 +254,20 @@ public:
      */
     UFUNCTION(BlueprintCallable, Category = "SuperTool|File", meta = (DisplayName = "Write File Bytes"))
     static bool WriteFileBytes(const FString& FilePath, const TArray<uint8>& Bytes);
+
+    /**
+     * Load an external WAV file (PCM 8/16/24-bit or IEEE Float 32-bit) from disk as a playable SoundWave at runtime.
+     * The returned SoundWave can be passed directly to Play Sound 2D / Spawn Sound 2D (streams once; call again to replay).
+     * 运行时从磁盘加载外部 WAV 音频（支持 8/16/24 位 PCM 与 32 位浮点 WAV）为可播放的 SoundWave，无需重新打包。
+     * 返回的 SoundWave 可直接传给 Play Sound 2D / Spawn Sound 2D（流式播放一次，重复播放请重新调用）。
+     *
+     * @param FilePath Relative path (from ProjectDir) or absolute file path. 相对路径（基于项目目录）或绝对路径。
+     * @param OutDuration Duration of the loaded audio in seconds. 加载成功的音频时长（秒）。
+     * @param OutError Error message if loading or parsing failed. 失败时的错误原因。
+     * @return Playable SoundWave, or nullptr on failure. 成功返回 SoundWave，失败返回 nullptr。
+     */
+    UFUNCTION(BlueprintCallable, Category = "SuperTool|File", meta = (DisplayName = "Load WAV From File"))
+    static USoundWave* LoadWavFromFile(const FString& FilePath, float& OutDuration, FString& OutError);
 };
 
 /**

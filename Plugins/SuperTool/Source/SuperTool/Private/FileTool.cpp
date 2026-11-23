@@ -13,6 +13,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "TextureResource.h"
 #include "Engine/TextureDefines.h"
+#include "Sound/SoundWaveProcedural.h"
 #include "Widgets/SWindow.h"
 #include "GenericPlatform/GenericWindow.h"
 
@@ -1199,6 +1200,201 @@ bool UFileTool::WriteFileBytes(const FString& FilePath, const TArray<uint8>& Byt
     }
 
     return FFileHelper::SaveArrayToFile(Bytes, *FullPath);
+}
+
+USoundWave* UFileTool::LoadWavFromFile(const FString& FilePath, float& OutDuration, FString& OutError)
+{
+    OutDuration = 0.0f;
+    OutError.Reset();
+
+    if (FilePath.TrimStartAndEnd().IsEmpty())
+    {
+        OutError = TEXT("WAV 文件路径为空 / WAV file path is empty.");
+        return nullptr;
+    }
+
+    const FString FullPath = GetAbsolutePath(FilePath);
+    if (!FPaths::FileExists(FullPath))
+    {
+        OutError = FString::Printf(TEXT("WAV 文件不存在：%s / WAV file not found: %s"), *FullPath, *FullPath);
+        return nullptr;
+    }
+
+    TArray<uint8> FileData;
+    if (!FFileHelper::LoadFileToArray(FileData, *FullPath) || FileData.Num() < 44)
+    {
+        OutError = FString::Printf(TEXT("读取 WAV 文件失败或文件过小：%s / Failed to read WAV file or file too small: %s"), *FullPath, *FullPath);
+        return nullptr;
+    }
+
+    const uint8* Ptr = FileData.GetData();
+    const int32 TotalSize = FileData.Num();
+
+    auto ReadU16 = [&](int32 Offset) -> uint16
+    {
+        return static_cast<uint16>(Ptr[Offset]) | (static_cast<uint16>(Ptr[Offset + 1]) << 8);
+    };
+    auto ReadU32 = [&](int32 Offset) -> uint32
+    {
+        return static_cast<uint32>(Ptr[Offset])
+            | (static_cast<uint32>(Ptr[Offset + 1]) << 8)
+            | (static_cast<uint32>(Ptr[Offset + 2]) << 16)
+            | (static_cast<uint32>(Ptr[Offset + 3]) << 24);
+    };
+    auto MatchTag = [&](int32 Offset, const char Tag[4]) -> bool
+    {
+        return Offset + 4 <= TotalSize
+            && Ptr[Offset] == static_cast<uint8>(Tag[0])
+            && Ptr[Offset + 1] == static_cast<uint8>(Tag[1])
+            && Ptr[Offset + 2] == static_cast<uint8>(Tag[2])
+            && Ptr[Offset + 3] == static_cast<uint8>(Tag[3]);
+    };
+
+    if (!MatchTag(0, "RIFF") || !MatchTag(8, "WAVE"))
+    {
+        OutError = TEXT("不是有效的 RIFF/WAVE 文件 / Not a valid RIFF/WAVE file.");
+        return nullptr;
+    }
+
+    bool bHasFmt = false;
+    bool bHasData = false;
+    uint16 AudioFormat = 0;
+    uint16 NumChannels = 0;
+    uint32 SampleRate = 0;
+    uint16 BitsPerSample = 0;
+    int32 DataOffset = 0;
+    int32 DataSize = 0;
+
+    int32 Cursor = 12;
+    while (Cursor + 8 <= TotalSize)
+    {
+        const uint32 ChunkSize = ReadU32(Cursor + 4);
+        const int32 ChunkDataStart = Cursor + 8;
+
+        if (ChunkDataStart > TotalSize)
+        {
+            break;
+        }
+
+        const int32 SafeChunkSize = FMath::Min<int32>(static_cast<int32>(ChunkSize), TotalSize - ChunkDataStart);
+
+        if (MatchTag(Cursor, "fmt ") && SafeChunkSize >= 16)
+        {
+            AudioFormat = ReadU16(ChunkDataStart);
+            NumChannels = ReadU16(ChunkDataStart + 2);
+            SampleRate = ReadU32(ChunkDataStart + 4);
+            BitsPerSample = ReadU16(ChunkDataStart + 14);
+
+            // WAVE_FORMAT_EXTENSIBLE (0xFFFE): 子格式位于偏移 24 处的前 2 字节（1=PCM, 3=IEEE Float）
+            if (AudioFormat == 0xFFFE && SafeChunkSize >= 26)
+            {
+                AudioFormat = ReadU16(ChunkDataStart + 24);
+            }
+            bHasFmt = true;
+        }
+        else if (MatchTag(Cursor, "data"))
+        {
+            DataOffset = ChunkDataStart;
+            DataSize = SafeChunkSize;
+            bHasData = true;
+        }
+
+        if (bHasFmt && bHasData)
+        {
+            break;
+        }
+
+        // RIFF 块按 2 字节对齐
+        const uint64 NextCursor = static_cast<uint64>(ChunkDataStart) + static_cast<uint64>(ChunkSize) + (ChunkSize & 1U);
+        if (NextCursor > static_cast<uint64>(TotalSize) || NextCursor <= static_cast<uint64>(Cursor))
+        {
+            break;
+        }
+        Cursor = static_cast<int32>(NextCursor);
+    }
+
+    if (!bHasFmt || !bHasData || DataSize <= 0 || NumChannels == 0 || NumChannels > 8 || SampleRate == 0)
+    {
+        OutError = TEXT("WAV 文件缺少有效的 fmt/data 块或音频参数无效 / WAV file is missing valid fmt/data chunks or has invalid audio parameters.");
+        return nullptr;
+    }
+
+    // 统一转换为 16-bit Signed PCM 供 USoundWaveProcedural 播放
+    TArray<uint8> PCM16Bytes;
+    const uint8* Src = Ptr + DataOffset;
+
+    if (AudioFormat == 1 && BitsPerSample == 16)
+    {
+        const int32 AlignedSize = DataSize & ~1;
+        PCM16Bytes.SetNumUninitialized(AlignedSize);
+        FMemory::Memcpy(PCM16Bytes.GetData(), Src, AlignedSize);
+    }
+    else if (AudioFormat == 1 && BitsPerSample == 8)
+    {
+        PCM16Bytes.SetNumUninitialized(DataSize * 2);
+        int16* Dst = reinterpret_cast<int16*>(PCM16Bytes.GetData());
+        for (int32 I = 0; I < DataSize; ++I)
+        {
+            Dst[I] = static_cast<int16>((static_cast<int32>(Src[I]) - 128) << 8);
+        }
+    }
+    else if (AudioFormat == 1 && BitsPerSample == 24)
+    {
+        const int32 SampleCount = DataSize / 3;
+        PCM16Bytes.SetNumUninitialized(SampleCount * 2);
+        int16* Dst = reinterpret_cast<int16*>(PCM16Bytes.GetData());
+        for (int32 I = 0; I < SampleCount; ++I)
+        {
+            const int32 Base = I * 3;
+            Dst[I] = static_cast<int16>(static_cast<uint16>(Src[Base + 1]) | (static_cast<uint16>(Src[Base + 2]) << 8));
+        }
+    }
+    else if (AudioFormat == 3 && BitsPerSample == 32)
+    {
+        const int32 SampleCount = DataSize / 4;
+        PCM16Bytes.SetNumUninitialized(SampleCount * 2);
+        int16* Dst = reinterpret_cast<int16*>(PCM16Bytes.GetData());
+        for (int32 I = 0; I < SampleCount; ++I)
+        {
+            float Sample = 0.0f;
+            FMemory::Memcpy(&Sample, Src + I * 4, sizeof(float));
+            const float Clamped = FMath::Clamp(Sample, -1.0f, 1.0f);
+            Dst[I] = static_cast<int16>(FMath::RoundToInt(Clamped * 32767.0f));
+        }
+    }
+    else
+    {
+        OutError = FString::Printf(
+            TEXT("不支持的 WAV 编码格式（Format=%u, Bits=%u），仅支持 8/16/24 位 PCM 与 32 位浮点 WAV / Unsupported WAV encoding (Format=%u, Bits=%u)."),
+            AudioFormat, BitsPerSample, AudioFormat, BitsPerSample);
+        return nullptr;
+    }
+
+    if (PCM16Bytes.Num() == 0)
+    {
+        OutError = TEXT("WAV 音频数据为空 / WAV audio data is empty.");
+        return nullptr;
+    }
+
+    USoundWaveProcedural* SoundWave = NewObject<USoundWaveProcedural>(GetTransientPackage());
+    if (!SoundWave)
+    {
+        OutError = TEXT("创建 SoundWave 对象失败 / Failed to create SoundWave object.");
+        return nullptr;
+    }
+
+    const int32 TotalSamplesPerChannel = (PCM16Bytes.Num() / 2) / NumChannels;
+    OutDuration = static_cast<float>(TotalSamplesPerChannel) / static_cast<float>(SampleRate);
+
+    SoundWave->SetSampleRate(static_cast<uint32>(SampleRate));
+    SoundWave->NumChannels = NumChannels;
+    SoundWave->Duration = OutDuration;
+    SoundWave->SoundGroup = SOUNDGROUP_Default;
+    SoundWave->bLooping = false;
+    SoundWave->bProcedural = true;
+    SoundWave->QueueAudio(PCM16Bytes.GetData(), PCM16Bytes.Num());
+
+    return SoundWave;
 }
 
 
