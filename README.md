@@ -1,62 +1,84 @@
-﻿# Super Tool
+﻿<div align="center">
 
-**Blueprint-ready runtime utilities for Unreal Engine.**
-为虚幻引擎打造的蓝图可用运行时工具集。
+# Super Tool
 
-[![Version](https://img.shields.io/badge/version-4.5.1-blue)](Plugins/SuperTool/SuperTool.uplugin)
-[![Engine](https://img.shields.io/badge/engine-UE%205.1-lightgrey)](SuperToolDev.uproject)
-[![Platform](https://img.shields.io/badge/platform-Win64-informational)](Plugins/SuperTool/SuperTool.uplugin)
+**Blueprint-ready runtime utility toolkit for Unreal Engine.**
+**为虚幻引擎打造的蓝图可用运行时工具箱。**
+
+[![Version](https://img.shields.io/badge/Version-4.5.2-2563eb?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
+[![Engine](https://img.shields.io/badge/Unreal%20Engine-5.0.3%20--%205.9%2B-334155?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
+[![Platform](https://img.shields.io/badge/Platform-Win64-0ea5e9?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
+
+<br/>
+
+## 📖 [完整帮助文档（简体中文）](HELP.zh-CN.md) &nbsp;&nbsp;|&nbsp;&nbsp; [Full Documentation (English)](HELP.en.md)
+
+<br/>
 
 ![Super Tool](Marketing/Hero/super-tool-readme-preview-1200x675.png)
 
----
-
-**Language / 语言：** [简体中文](README.zh-CN.md) · [English](README.en.md)
+</div>
 
 ---
 
-## What is Super Tool
+## What is Super Tool / 项目简介
 
-Super Tool is an Unreal Engine plugin that exposes a set of practical runtime features as Blueprint nodes: UDP communication, external file loading, window control, and INI configuration. Everything is implemented in C++ and exposed through Blueprint Function Libraries and a Blueprint-usable Actor.
+**Super Tool** is a lightweight C++-powered Blueprint utility toolkit for Unreal Engine. Complex runtime capabilities—network communication, data parsing, external file & image loading, multi-monitor window control, and desktop system utilities—are implemented in clean C++ and exposed as simple, intuitive Blueprint nodes.
 
-Super Tool 是一款虚幻引擎插件，把 UDP 通信、外部文件加载、窗口控制、INI 配置这四类实用运行时能力封装成蓝图节点。全部由 C++ 实现，通过蓝图函数库和可直接使用的 Actor 暴露给蓝图。
+**Super Tool** 是一款面向虚幻引擎开发者的轻量级运行时工具插件。核心理念是 **「复杂功能由 C++ 实现，简单直观的蓝图节点负责使用」**，无需重复造轮子，即可在蓝图中快速完成网络通信、数据解析、外部资源加载、窗口控制与系统交互。
 
-| Feature / 功能 | Description / 说明 |
-|---|---|
-| **UDP Communication** | Send and receive UDP datagrams with UTF-8 / ANSI / ASCII / HEX encoding.<br>收发 UDP 数据报，支持 UTF-8 / ANSI / ASCII / HEX 编码。 |
-| **External File Loading** | Load images (PNG / JPG / JPEG) as `Texture2D` and read text files at runtime, including batch loading with image/text pairing.<br>运行时把图片（PNG / JPG / JPEG）加载为 `Texture2D`、读取文本文件，并支持按文件名配对批量加载。 |
-| **Window Control** | Read and set the game window position and size at runtime.<br>运行时读取与设置游戏窗口的位置和尺寸。 |
-| **INI Configuration** | Read and write INI keys next to the project or the packaged executable.<br>读写项目目录或打包后可执行文件同级的 INI 配置。 |
+> 本仓库同时包含 **插件本体**（`Plugins/SuperTool`）与 **开发测试工程**（`SuperToolDev.uproject`）。
+> This repository contains both the **plugin** (`Plugins/SuperTool`) and the **development/test project** (`SuperToolDev.uproject`).
 
-> This repository contains **both** the plugin (`Plugins/SuperTool`) and a development project (`SuperToolDev.uproject`) used to build, test, and demo it.
-> 本仓库**同时**包含插件本体（`Plugins/SuperTool`）与用于编译、测试和演示的开发工程（`SuperToolDev.uproject`）。
+---
 
-## Requirements
+## Core Modules / 核心模块总览
 
-- Unreal Engine **5.1**
-- **Win64** (the plugin module declares `Win64` as its only allowed platform)
-- Visual Studio 2022 with the "Game development with C++" workload (source build only)
+| Category / 分类 | Module / 模块 | Blueprint Entry / 蓝图入口 | Highlights / 核心能力 |
+|---|---|---|---|
+| **Network<br>网络通信** | **UDP** | Actor `AUDP` | 轮询与事件双模式收发、广播、UTF-8 / ANSI / ASCII / HEX 编解码 |
+| | **TCP Client** | Actor `ATCPClient` | 轻量非阻塞连接、异步 DNS、Raw / 按行分帧、发送队列与蓝图事件 |
+| | **WebSocket Client** | Actor `AWebSocketClient` | 自定义握手头与子协议、文本 / 二进制 / HEX 发送、自动断线重连 |
+| | **HTTP Client** | Async Nodes (`SuperTool\|HTTP`) | 异步 HTTP/HTTPS 请求、带进度文件下载、异步下载图片为 `Texture2D` |
+| **Data<br>数据解析** | **JSON** | Library `UJsonTool` | 校验/格式化、点号路径与数组下标读写（如 `items[0].title`）、键遍历与数组追加 |
+| | **CSV** | Library `UCSVTool` | 符合 RFC 4180 的外部 CSV 解析、序列化、读写与追加行 |
+| **Files & Media<br>文件与媒体** | **File & Image** | Library `UFileTool` + Async Node | 原生打开/保存/文件夹对话框、文件与目录管理、异步图片加载、`Texture2D` / `RenderTarget` 导出、图文配对加载 |
+| **Desktop<br>桌面与系统** | **INI Config** | Library `UConfigLibrary` | 读写 String / Int / Float / Bool 配置，自动适配编辑器与打包后路径 |
+| | **Window Control** | Library `UWindowTool` | 窗口位置/尺寸/标题/置顶/最小化最大化还原、多显示器查询与跨屏移动 |
+| | **System & Process** | Library `USystemTool` + Async Node | 剪贴板、异步命令执行与输出捕获、进程管理、防多开锁、MD5 / SHA256 / HMAC / Base64 / URL 编解码、本机 IP |
 
-## Quick start
+👉 查看每个模块的完整节点说明、参数表与使用示例，请前往 **[完整帮助文档（简体中文）](HELP.zh-CN.md)** 或 **[Full Documentation (English)](HELP.en.md)**。
 
-1. Copy `Plugins/SuperTool` into your project's `Plugins/` folder.
-2. Enable **Super Tool** in your `.uproject`.
-3. Rebuild your project and use the nodes under the `SuperTool` category in Blueprint.
+---
 
-Full instructions, Blueprint API details, and FAQ:
+## Requirements / 运行环境
 
-- [简体中文完整文档](README.zh-CN.md)
-- [Full English documentation](README.en.md)
+- **Unreal Engine**: `5.0.3` – `5.9+`（开发验证环境为 UE 5.1.1）
+- **Platform**: `Win64`
+- **Compiler** (source build only / 仅源码编译需要): Visual Studio 2022（C++ 游戏开发工作负载）
 
-## Links
+---
 
-- **FAB**: https://fab.com/s/8cc2582d9a39
-- **Documentation**: https://exclusive-hugger-d24.notion.site/Plugin-Super-Tool-1c3e83383f2380e0a803dc73cbeed6b5
-- **Issues**: https://github.com/vino3dx/super-tool/issues
-- **Author**: [vinofx.com](https://vinofx.com) · [github.com/vinceofx](https://github.com/vinceofx)
+## Quick Start / 快速开始
 
-## License
+1. 将 `Plugins/SuperTool` 复制到你的项目目录 `YourProject/Plugins/SuperTool`。
+2. 打开虚幻编辑器，前往 **Edit → Plugins**，搜索 **Super Tool** 并勾选启用，按提示重启编辑器。
+3. 在蓝图中右键搜索 **`SuperTool`** 即可找到所有分类下的节点；网络 Actor（`UDP` / `TCPClient` / `WebSocketClient`）可直接拖入关卡或通过 `Spawn Actor` 生成使用。
 
-This repository does not ship a `LICENSE` file. Some source files carry an MIT notice in their header; commercial licensing of the plugin is governed by its FAB product page. See the licensing section of the full documentation for details.
+---
 
-本仓库未附带 `LICENSE` 文件。部分源文件头部包含 MIT 声明，插件的商业授权以 FAB 商品页为准。详见完整文档的授权说明章节。
+## Links & Support / 相关链接与支持
+
+- **Documentation / 帮助文档**：[简体中文手册 (HELP.zh-CN.md)](HELP.zh-CN.md) · [English Manual (HELP.en.md)](HELP.en.md)
+- **Fab Marketplace / 商城页面**：https://fab.com/s/8cc2582d9a39
+- **Demo Files / 演示工程文件**：[Google Drive](https://drive.google.com/drive/folders/12L-YYYwZrZU2NG2W451nDYHZtAm-7TgJ?usp=drive_link)
+- **Website / 官网**：https://vinofx.com
+- **Email / 联系邮箱**：vino3dx@gmail.com
+- **Issues / 问题反馈**：https://github.com/vino3dx/super-tool/issues
+
+---
+
+## License / 授权说明
+
+Commercial licensing of the Super Tool plugin is governed by its [Fab product page](https://fab.com/s/8cc2582d9a39).
+本插件的商业授权与使用条款以 [Fab 商品页](https://fab.com/s/8cc2582d9a39) 为准。
