@@ -1,7 +1,10 @@
 #include "WebSocketClient.h"
 #include "Async/Async.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "Modules/ModuleManager.h"
 #include "IWebSocket.h"
+#include "SuperToolDataFormat.h"
 
 #if WITH_WEBSOCKETS
 #include "WebSocketsModule.h"
@@ -15,6 +18,7 @@ AWebSocketClient::AWebSocketClient()
 
 void AWebSocketClient::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	CancelReconnectTimer();
 	ReleaseSocket(true, 1000, TEXT("Actor end play"));
 
 	Super::EndPlay(EndPlayReason);
@@ -23,6 +27,7 @@ void AWebSocketClient::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AWebSocketClient::BeginDestroy()
 {
 	// 兜底释放（幂等），不依赖 World
+	ReconnectTimerHandle.Invalidate();
 	ReleaseSocket(true, 1000, TEXT("Actor destroyed"));
 
 	Super::BeginDestroy();
@@ -32,27 +37,45 @@ void AWebSocketClient::BeginDestroy()
 
 bool AWebSocketClient::ConnectWebSocket(const FString& URL)
 {
+	const TMap<FString, FString> EmptyHeaders;
+	return ConnectInternal(URL, EmptyHeaders, FString(), true);
+}
+
+bool AWebSocketClient::ConnectWebSocketWithHeaders(const FString& URL, const TMap<FString, FString>& Headers, const FString& Protocol)
+{
+	return ConnectInternal(URL, Headers, Protocol, true);
+}
+
+bool AWebSocketClient::ConnectInternal(const FString& URL, const TMap<FString, FString>& Headers, const FString& Protocol, bool bResetRetryCount)
+{
 	LastError.Empty();
+	CancelReconnectTimer();
+
+	if (bResetRetryCount)
+	{
+		CurrentReconnectAttempt = 0;
+	}
 
 	// 重复连接时先关闭旧连接，保证只有一个活动 Socket
 	ReleaseSocket(true, 1000, TEXT("Client reconnect"));
 
-	if (URL.IsEmpty())
+	const FString TrimmedURL = URL.TrimStartAndEnd();
+	if (TrimmedURL.IsEmpty())
 	{
 		ReportError(TEXT("WebSocket 地址为空 / WebSocket URL is empty."));
 		return false;
 	}
 
-	if (!URL.StartsWith(TEXT("ws://"), ESearchCase::IgnoreCase) && !URL.StartsWith(TEXT("wss://"), ESearchCase::IgnoreCase))
+	if (!TrimmedURL.StartsWith(TEXT("ws://"), ESearchCase::IgnoreCase) && !TrimmedURL.StartsWith(TEXT("wss://"), ESearchCase::IgnoreCase))
 	{
-		ReportError(FString::Printf(TEXT("WebSocket 地址必须以 ws:// 或 wss:// 开头：%s / WebSocket URL must start with ws:// or wss://: %s"), *URL, *URL));
+		ReportError(FString::Printf(TEXT("WebSocket 地址必须以 ws:// 或 wss:// 开头：%s / WebSocket URL must start with ws:// or wss://: %s"), *TrimmedURL, *TrimmedURL));
 		return false;
 	}
 
 #if WITH_WEBSOCKETS
 	FWebSocketsModule& WebSocketsModule = FModuleManager::LoadModuleChecked<FWebSocketsModule>(TEXT("WebSockets"));
 
-	Socket = WebSocketsModule.CreateWebSocket(URL);
+	Socket = WebSocketsModule.CreateWebSocket(TrimmedURL, Protocol, Headers);
 	if (!Socket.IsValid())
 	{
 		ReportError(TEXT("创建 WebSocket 失败 / Failed to create WebSocket."));
@@ -65,7 +88,9 @@ bool AWebSocketClient::ConnectWebSocket(const FString& URL)
 	ClosedDelegateHandle = Socket->OnClosed().AddUObject(this, &AWebSocketClient::HandleClosed);
 	ErrorDelegateHandle = Socket->OnConnectionError().AddUObject(this, &AWebSocketClient::HandleConnectionError);
 
-	ConnectionURL = URL;
+	ConnectionURL = TrimmedURL;
+	ConnectionProtocol = Protocol;
+	ConnectionHeaders = Headers;
 	bIsConnecting = true;
 	bIsConnected = false;
 
@@ -79,7 +104,9 @@ bool AWebSocketClient::ConnectWebSocket(const FString& URL)
 
 void AWebSocketClient::DisconnectWebSocket(int32 CloseCode, const FString& Reason)
 {
-	// 主动断开不广播 OnWebSocketClosed，避免蓝图在事件里回调 Disconnect 造成递归
+	// 主动断开不广播 OnWebSocketClosed，同时取消自动重连
+	CancelReconnectTimer();
+	CurrentReconnectAttempt = 0;
 	ReleaseSocket(true, CloseCode, Reason);
 }
 
@@ -95,6 +122,52 @@ bool AWebSocketClient::SendWebSocketText(const FString& Message)
 	Socket->Send(Message);
 	LastError.Empty();
 	return true;
+}
+
+bool AWebSocketClient::SendWebSocketBytes(const TArray<uint8>& Data)
+{
+	if (!Socket.IsValid() || !bIsConnected)
+	{
+		ReportError(TEXT("WebSocket 未连接，无法发送 / WebSocket is not connected; cannot send."));
+		return false;
+	}
+
+	Socket->Send(Data.GetData(), static_cast<SIZE_T>(Data.Num()), true);
+	LastError.Empty();
+	return true;
+}
+
+bool AWebSocketClient::SendWebSocketHex(const FString& HexString)
+{
+	if (!Socket.IsValid() || !bIsConnected)
+	{
+		ReportError(TEXT("WebSocket 未连接，无法发送 / WebSocket is not connected; cannot send."));
+		return false;
+	}
+
+	TArray<uint8> Bytes;
+	FString ParseError;
+	if (!SuperToolDataFormat::ParseHexString(HexString, Bytes, ParseError))
+	{
+		ReportError(ParseError);
+		return false;
+	}
+
+	Socket->Send(Bytes.GetData(), static_cast<SIZE_T>(Bytes.Num()), true);
+	LastError.Empty();
+	return true;
+}
+
+void AWebSocketClient::SetAutoReconnect(bool bEnable, float RetryIntervalSeconds, int32 MaxRetryAttempts)
+{
+	bAutoReconnectEnabled = bEnable;
+	AutoReconnectInterval = FMath::Max(0.2f, RetryIntervalSeconds);
+	AutoReconnectMaxAttempts = FMath::Max(0, MaxRetryAttempts);
+
+	if (!bAutoReconnectEnabled)
+	{
+		CancelReconnectTimer();
+	}
 }
 
 bool AWebSocketClient::IsWebSocketConnected() const
@@ -172,6 +245,8 @@ void AWebSocketClient::HandleConnected()
 
 	bIsConnected = true;
 	bIsConnecting = false;
+	CurrentReconnectAttempt = 0;
+	CancelReconnectTimer();
 	LastError.Empty();
 
 	OnWebSocketConnected.Broadcast();
@@ -227,6 +302,12 @@ void AWebSocketClient::HandleClosed(int32 StatusCode, const FString& Reason, boo
 	ReleaseSocket(false, StatusCode, Reason);
 
 	OnWebSocketClosed.Broadcast(StatusCode, Reason, bWasClean);
+
+	// 如果蓝图未在事件中立即手动重连，则按策略安排自动重连
+	if (!bIsConnected && !bIsConnecting)
+	{
+		TryScheduleReconnect();
+	}
 }
 
 void AWebSocketClient::HandleConnectionError(const FString& ErrorMessage)
@@ -256,4 +337,61 @@ void AWebSocketClient::HandleConnectionError(const FString& ErrorMessage)
 	ReportError(ErrorMessage.IsEmpty()
 		? FString(TEXT("WebSocket 连接错误 / WebSocket connection error."))
 		: FString::Printf(TEXT("WebSocket 连接错误：%s / WebSocket connection error: %s"), *ErrorMessage, *ErrorMessage));
+
+	if (!bIsConnected && !bIsConnecting)
+	{
+		TryScheduleReconnect();
+	}
+}
+
+void AWebSocketClient::TryScheduleReconnect()
+{
+	if (!bAutoReconnectEnabled || ConnectionURL.IsEmpty())
+	{
+		return;
+	}
+
+	if (AutoReconnectMaxAttempts > 0 && CurrentReconnectAttempt >= AutoReconnectMaxAttempts)
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	CancelReconnectTimer();
+	World->GetTimerManager().SetTimer(ReconnectTimerHandle, this, &AWebSocketClient::HandleReconnectTimer, AutoReconnectInterval, false);
+}
+
+void AWebSocketClient::CancelReconnectTimer()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ReconnectTimerHandle);
+	}
+	ReconnectTimerHandle.Invalidate();
+}
+
+void AWebSocketClient::HandleReconnectTimer()
+{
+	ReconnectTimerHandle.Invalidate();
+
+	if (!bAutoReconnectEnabled || bIsConnected || bIsConnecting || ConnectionURL.IsEmpty())
+	{
+		return;
+	}
+
+	++CurrentReconnectAttempt;
+	OnWebSocketReconnecting.Broadcast(CurrentReconnectAttempt);
+
+	if (!bIsConnected && !bIsConnecting)
+	{
+		const FString SavedURL = ConnectionURL;
+		const FString SavedProtocol = ConnectionProtocol;
+		const TMap<FString, FString> SavedHeaders = ConnectionHeaders;
+		ConnectInternal(SavedURL, SavedHeaders, SavedProtocol, false);
+	}
 }
