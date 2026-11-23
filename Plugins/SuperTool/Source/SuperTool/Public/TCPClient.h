@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "SuperToolActor.h"
 #include "UDP.h"
 #include "TCPClient.generated.h"
 
@@ -46,7 +46,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FTCPReconnectingSignature, int32, At
  * Usage / 用法：Connect TCP -> On TCP Connected -> Send TCP / On TCP Data Received。
  */
 UCLASS()
-class SUPERTOOL_API ATCPClient : public AActor
+class SUPERTOOL_API ATCPClient : public ASuperToolActor
 {
 	GENERATED_BODY()
 

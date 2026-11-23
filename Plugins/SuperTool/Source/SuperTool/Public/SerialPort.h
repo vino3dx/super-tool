@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "SuperToolActor.h"
 #include "UDP.h"
 #include "SerialPort.generated.h"
 
@@ -66,7 +66,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSerialErrorSignature, const FString
  * Usage / 用法：Open Serial Port -> On Serial Data Received / Send Serial。
  */
 UCLASS()
-class SUPERTOOL_API ASerialPort : public AActor
+class SUPERTOOL_API ASerialPort : public ASuperToolActor
 {
 	GENERATED_BODY()
 
