@@ -1,10 +1,41 @@
 ﻿#include "ConfigLibrary.h"
+#include "SuperToolCompat.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogSuperToolConfig, Log, All);
+
+namespace SuperToolConfigInternal
+{
+	static bool LoadStandaloneConfig(const FString& FullPath, FConfigFile& OutConfig)
+	{
+		if (!FPaths::FileExists(FullPath))
+		{
+			return false;
+		}
+		OutConfig.Read(FullPath);
+		return true;
+	}
+
+	static bool RemoveKeyCompat(FConfigFile& ConfigFile, const FString& Section, const FString& Key)
+	{
+#if SUPERTOOL_UE_VERSION_AT_LEAST(5, 4, 0)
+		return ConfigFile.RemoveKeyFromSection(*Section, FName(*Key));
+#else
+		if (FConfigSection* SectionPtr = ConfigFile.Find(Section))
+		{
+			if (SectionPtr->Remove(*Key) > 0)
+			{
+				ConfigFile.Dirty = true;
+				return true;
+			}
+		}
+		return false;
+#endif
+	}
+}
 
 FString UConfigLibrary::GetConfigPath(const FString& FileName)
 {
@@ -37,21 +68,20 @@ FString UConfigLibrary::GetConfigPath(const FString& FileName)
 
 FString UConfigLibrary::ReadConfig(const FString& FileName, const FString& Section, const FString& Key, const FString& DefaultValue)
 {
-	if (!GConfig || Section.IsEmpty() || Key.IsEmpty())
+	if (Section.IsEmpty() || Key.IsEmpty())
 	{
 		return DefaultValue;
 	}
 
 	const FString FullPath = GetConfigPath(FileName);
-	if (!FPaths::FileExists(FullPath))
+	FConfigFile ConfigFile;
+	if (!SuperToolConfigInternal::LoadStandaloneConfig(FullPath, ConfigFile))
 	{
 		return DefaultValue;
 	}
 
-	GConfig->LoadFile(FullPath);
-
 	FString Result;
-	if (GConfig->GetString(*Section, *Key, Result, FullPath))
+	if (ConfigFile.GetString(*Section, *Key, Result))
 	{
 		return Result;
 	}
@@ -66,7 +96,7 @@ void UConfigLibrary::WriteConfig(const FString& FileName, const FString& Section
 
 bool UConfigLibrary::WriteConfigEx(const FString& FileName, const FString& Section, const FString& Key, const FString& Value)
 {
-	if (!GConfig || Section.IsEmpty() || Key.IsEmpty())
+	if (Section.IsEmpty() || Key.IsEmpty())
 	{
 		return false;
 	}
@@ -82,18 +112,19 @@ bool UConfigLibrary::WriteConfigEx(const FString& FileName, const FString& Secti
 		}
 	}
 
-	if (!FPaths::FileExists(FullPath))
+	FConfigFile ConfigFile;
+	const bool bExisted = SuperToolConfigInternal::LoadStandaloneConfig(FullPath, ConfigFile);
+	ConfigFile.SetString(*Section, *Key, *Value);
+	if (!bExisted)
 	{
-		if (!FFileHelper::SaveStringToFile(TEXT(""), *FullPath))
-		{
-			UE_LOG(LogSuperToolConfig, Warning, TEXT("无法创建配置文件: %s / Failed to create config file: %s"), *FullPath, *FullPath);
-			return false;
-		}
+		ConfigFile.Dirty = true;
 	}
 
-	GConfig->LoadFile(FullPath);
-	GConfig->SetString(*Section, *Key, *Value, FullPath);
-	GConfig->Flush(false, FullPath);
+	if (!ConfigFile.Write(FullPath))
+	{
+		UE_LOG(LogSuperToolConfig, Warning, TEXT("无法写入配置文件: %s / Failed to write config file: %s"), *FullPath, *FullPath);
+		return false;
+	}
 
 	return FPaths::FileExists(FullPath);
 }
@@ -167,40 +198,40 @@ bool UConfigLibrary::WriteConfigBool(const FString& FileName, const FString& Sec
 
 bool UConfigLibrary::HasConfigKey(const FString& FileName, const FString& Section, const FString& Key)
 {
-	if (!GConfig || Section.IsEmpty() || Key.IsEmpty())
+	if (Section.IsEmpty() || Key.IsEmpty())
 	{
 		return false;
 	}
 
 	const FString FullPath = GetConfigPath(FileName);
-	if (!FPaths::FileExists(FullPath))
+	FConfigFile ConfigFile;
+	if (!SuperToolConfigInternal::LoadStandaloneConfig(FullPath, ConfigFile))
 	{
 		return false;
 	}
 
-	GConfig->LoadFile(FullPath);
 	FString Dummy;
-	return GConfig->GetString(*Section, *Key, Dummy, FullPath);
+	return ConfigFile.GetString(*Section, *Key, Dummy);
 }
 
 bool UConfigLibrary::RemoveConfigKey(const FString& FileName, const FString& Section, const FString& Key)
 {
-	if (!GConfig || Section.IsEmpty() || Key.IsEmpty())
+	if (Section.IsEmpty() || Key.IsEmpty())
 	{
 		return false;
 	}
 
 	const FString FullPath = GetConfigPath(FileName);
-	if (!FPaths::FileExists(FullPath))
+	FConfigFile ConfigFile;
+	if (!SuperToolConfigInternal::LoadStandaloneConfig(FullPath, ConfigFile))
 	{
 		return false;
 	}
 
-	GConfig->LoadFile(FullPath);
-	const bool bRemoved = GConfig->RemoveKey(*Section, *Key, FullPath);
+	const bool bRemoved = SuperToolConfigInternal::RemoveKeyCompat(ConfigFile, Section, Key);
 	if (bRemoved)
 	{
-		GConfig->Flush(false, FullPath);
+		return ConfigFile.Write(FullPath);
 	}
-	return bRemoved;
+	return false;
 }

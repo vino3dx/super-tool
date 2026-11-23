@@ -10,7 +10,7 @@
 #include "Misc/Base64.h"
 #include "Misc/Paths.h"
 #include "Misc/DateTime.h"
-#include "HAL/PlatformFilemanager.h"
+#include "HAL/PlatformFileManager.h"
 #include "HAL/PlatformFile.h"
 
 // JSON

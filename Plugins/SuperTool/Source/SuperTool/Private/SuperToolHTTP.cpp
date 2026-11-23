@@ -1,11 +1,11 @@
 #include "SuperToolHTTP.h"
+#include "SuperToolCompat.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
-#include "Runtime/Launch/Resources/Version.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogSuperToolHTTP, Log, All);
 
@@ -273,7 +273,7 @@ void UHTTPDownloadFileAsyncAction::Activate()
 
 	TWeakObjectPtr<UHTTPDownloadFileAsyncAction> WeakSelf(this);
 
-#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 4)
+#if SUPERTOOL_UE_VERSION_AT_LEAST(5, 4, 0)
 	Request->OnRequestProgress64().BindLambda(
 		[WeakSelf](FHttpRequestPtr Req, uint64 /*BytesSent*/, uint64 BytesReceived)
 		{
