@@ -1,31 +1,313 @@
 ﻿#include "FileTool.h"
+#include "SuperToolCompat.h"
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 #include "Modules/ModuleManager.h"
+#include "Async/Async.h"
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/Texture2D.h"
-#include "Rendering/Texture2DResource.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "TextureResource.h"
 #include "Engine/TextureDefines.h"
+#include "Widgets/SWindow.h"
+#include "GenericPlatform/GenericWindow.h"
+
+#if SUPERTOOL_UE_VERSION_AT_LEAST(5, 1, 0)
+#include "ImageCore.h"
+#endif
+
+#if PLATFORM_WINDOWS
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <Windows.h>
+#include <shobjidl.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#ifdef DELETE
+#undef DELETE
+#endif
+#endif
+
+DEFINE_LOG_CATEGORY_STATIC(LogSuperToolFile, Log, All);
+
+namespace SuperToolFileInternal
+{
+    static FString ResolvePath(const FString& InPath)
+    {
+        FString Trimmed = InPath.TrimStartAndEnd();
+        if (Trimmed.IsEmpty())
+        {
+            return FPaths::ProjectDir();
+        }
+
+        if (!FPaths::IsRelative(Trimmed))
+        {
+            FPaths::NormalizeFilename(Trimmed);
+            return Trimmed;
+        }
+
+        FString Combined = FPaths::Combine(FPaths::ProjectDir(), Trimmed);
+        FPaths::NormalizeFilename(Combined);
+        return Combined;
+    }
+
+    static bool DecodeImageBytesToBGRA(
+        IImageWrapperModule& ImageModule,
+        const TArray<uint8>& FileData,
+        int32& OutWidth,
+        int32& OutHeight,
+        TArray64<uint8>& OutBGRA)
+    {
+        OutWidth = 0;
+        OutHeight = 0;
+        OutBGRA.Reset();
+
+        if (FileData.Num() == 0)
+        {
+            return false;
+        }
+
+#if SUPERTOOL_UE_VERSION_AT_LEAST(5, 1, 0)
+        // UE 5.1+ 优先使用 FImage / DecompressImage，替代已弃用的 IImageWrapper::GetRaw(Format, BitDepth, ...)
+        FImage DecodedImage;
+        if (!ImageModule.DecompressImage(FileData.GetData(), FileData.Num(), DecodedImage))
+        {
+            return false;
+        }
+
+        if (DecodedImage.SizeX <= 0 || DecodedImage.SizeY <= 0)
+        {
+            return false;
+        }
+
+        if (DecodedImage.Format != ERawImageFormat::BGRA8 || DecodedImage.GammaSpace != EGammaSpace::sRGB)
+        {
+            DecodedImage.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+        }
+
+        OutWidth = DecodedImage.SizeX;
+        OutHeight = DecodedImage.SizeY;
+        OutBGRA = MoveTemp(DecodedImage.RawData);
+#else
+        // UE 5.0.x 兼容实现
+        EImageFormat Format = ImageModule.DetectImageFormat(FileData.GetData(), FileData.Num());
+        if (Format == EImageFormat::Invalid)
+        {
+            return false;
+        }
+
+        TSharedPtr<IImageWrapper> Wrapper = ImageModule.CreateImageWrapper(Format);
+        if (!Wrapper.IsValid())
+        {
+            return false;
+        }
+
+        if (!Wrapper->SetCompressed(FileData.GetData(), FileData.Num()))
+        {
+            return false;
+        }
+
+        if (!Wrapper->GetRaw(ERGBFormat::BGRA, 8, OutBGRA))
+        {
+            return false;
+        }
+
+        OutWidth = Wrapper->GetWidth();
+        OutHeight = Wrapper->GetHeight();
+#endif
+
+        const int64 ExpectedBytes = static_cast<int64>(OutWidth) * static_cast<int64>(OutHeight) * 4;
+        return OutWidth > 0 && OutHeight > 0 && OutBGRA.Num() >= ExpectedBytes;
+    }
+
+    static UTexture2D* CreateTransientTextureFromBGRA(int32 Width, int32 Height, const uint8* BGRAData, int64 DataBytes)
+    {
+        const int64 ExpectedBytes = static_cast<int64>(Width) * static_cast<int64>(Height) * 4;
+        if (Width <= 0 || Height <= 0 || !BGRAData || DataBytes < ExpectedBytes)
+        {
+            return nullptr;
+        }
+
+        UTexture2D* Texture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8);
+        if (!Texture)
+        {
+            return nullptr;
+        }
+
+        FTexturePlatformData* PlatformData = Texture->GetPlatformData();
+        if (!PlatformData || PlatformData->Mips.Num() == 0)
+        {
+            return nullptr;
+        }
+
+        Texture->CompressionSettings = TC_VectorDisplacementmap;
+        Texture->SRGB = true;
+        Texture->NeverStream = true;
+        Texture->SetFlags(RF_Transient);
+
+        FTexture2DMipMap& Mip = PlatformData->Mips[0];
+        void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE);
+        if (!Data)
+        {
+            Mip.BulkData.Unlock();
+            return nullptr;
+        }
+
+        FMemory::Memcpy(Data, BGRAData, ExpectedBytes);
+        Mip.BulkData.Unlock();
+
+        Texture->UpdateResource();
+        return Texture;
+    }
+
+    static bool EncodeBGRAToImage(
+        IImageWrapperModule& ImageModule,
+        void* BGRAData,
+        int64 DataBytes,
+        int32 Width,
+        int32 Height,
+        EImageFormat Format,
+        bool bSRGB,
+        int32 Quality,
+        TArray64<uint8>& OutCompressed)
+    {
+        OutCompressed.Reset();
+        if (!BGRAData || Width <= 0 || Height <= 0 || DataBytes < static_cast<int64>(Width) * static_cast<int64>(Height) * 4)
+        {
+            return false;
+        }
+
+#if SUPERTOOL_UE_VERSION_AT_LEAST(5, 1, 0)
+        const EGammaSpace GammaSpace = bSRGB ? EGammaSpace::sRGB : EGammaSpace::Linear;
+        const FImageView ImageView(BGRAData, Width, Height, 1, ERawImageFormat::BGRA8, GammaSpace);
+        return ImageModule.CompressImage(OutCompressed, Format, ImageView, Quality) && OutCompressed.Num() > 0;
+#else
+        TSharedPtr<IImageWrapper> Wrapper = ImageModule.CreateImageWrapper(Format);
+        if (!Wrapper.IsValid())
+        {
+            return false;
+        }
+
+        if (!Wrapper->SetRaw(BGRAData, DataBytes, Width, Height, ERGBFormat::BGRA, 8))
+        {
+            return false;
+        }
+
+        OutCompressed = Wrapper->GetCompressed(Quality);
+        return OutCompressed.Num() > 0;
+#endif
+    }
+
+#if PLATFORM_WINDOWS
+    static HWND GetParentWindowHandle()
+    {
+        if (GEngine && GEngine->GameViewport)
+        {
+            const TSharedPtr<SWindow> Window = GEngine->GameViewport->GetWindow();
+            if (Window.IsValid())
+            {
+                const TSharedPtr<FGenericWindow> NativeWindow = Window->GetNativeWindow();
+                if (NativeWindow.IsValid())
+                {
+                    return static_cast<HWND>(NativeWindow->GetOSWindowHandle());
+                }
+            }
+        }
+        return nullptr;
+    }
+
+    struct FDialogFilterPair
+    {
+        FString Name;
+        FString Spec;
+    };
+
+    static void ParseFileTypeFilters(const FString& FileTypes, TArray<FDialogFilterPair>& OutPairs)
+    {
+        OutPairs.Reset();
+        const FString Trimmed = FileTypes.TrimStartAndEnd();
+        if (!Trimmed.IsEmpty())
+        {
+            TArray<FString> Tokens;
+            Trimmed.ParseIntoArray(Tokens, TEXT("|"), false);
+            for (int32 i = 0; i + 1 < Tokens.Num(); i += 2)
+            {
+                FString Name = Tokens[i].TrimStartAndEnd();
+                FString Spec = Tokens[i + 1].TrimStartAndEnd();
+                if (!Name.IsEmpty() && !Spec.IsEmpty())
+                {
+                    OutPairs.Add({ MoveTemp(Name), MoveTemp(Spec) });
+                }
+            }
+        }
+
+        if (OutPairs.Num() == 0)
+        {
+            OutPairs.Add({ TEXT("All Files (*.*)"), TEXT("*.*") });
+        }
+    }
+
+    static FString ExtractDefaultExtension(const TArray<FDialogFilterPair>& Filters)
+    {
+        for (const FDialogFilterPair& Filter : Filters)
+        {
+            TArray<FString> Patterns;
+            Filter.Spec.ParseIntoArray(Patterns, TEXT(";"), true);
+            for (FString Pattern : Patterns)
+            {
+                Pattern.TrimStartAndEndInline();
+                if (Pattern.StartsWith(TEXT("*.")))
+                {
+                    Pattern.RightChopInline(2);
+                }
+                else if (Pattern.StartsWith(TEXT(".")))
+                {
+                    Pattern.RightChopInline(1);
+                }
+                if (!Pattern.IsEmpty() && !Pattern.Contains(TEXT("*")) && !Pattern.Contains(TEXT("?")))
+                {
+                    return Pattern;
+                }
+            }
+        }
+        return FString();
+    }
+
+    static void ApplyDialogDefaultFolder(IFileDialog* Dialog, const FString& DefaultPath)
+    {
+        if (!Dialog || DefaultPath.TrimStartAndEnd().IsEmpty())
+        {
+            return;
+        }
+
+        FString ResolvedDir = ResolvePath(DefaultPath);
+        if (!IFileManager::Get().DirectoryExists(*ResolvedDir))
+        {
+            ResolvedDir = FPaths::GetPath(ResolvedDir);
+        }
+        if (ResolvedDir.IsEmpty() || !IFileManager::Get().DirectoryExists(*ResolvedDir))
+        {
+            return;
+        }
+
+        FString FullDir = FPaths::ConvertRelativePathToFull(ResolvedDir);
+        FPaths::MakePlatformFilename(FullDir);
+
+        IShellItem* FolderItem = nullptr;
+        if (SUCCEEDED(::SHCreateItemFromParsingName(*FullDir, nullptr, IID_PPV_ARGS(&FolderItem))) && FolderItem)
+        {
+            Dialog->SetFolder(FolderItem);
+            FolderItem->Release();
+        }
+    }
+#endif
+}
 
 static FString GetAbsolutePath(const FString& InPath)
 {
-    FString Trimmed = InPath.TrimStartAndEnd();
-    if (Trimmed.IsEmpty())
-    {
-        return FPaths::ProjectDir();
-    }
-
-    if (!FPaths::IsRelative(Trimmed))
-    {
-        FPaths::NormalizeFilename(Trimmed);
-        return Trimmed;
-    }
-
-    FString Combined = FPaths::Combine(FPaths::ProjectDir(), Trimmed);
-    FPaths::NormalizeFilename(Combined);
-    return Combined;
+    return SuperToolFileInternal::ResolvePath(InPath);
 }
 
 
@@ -49,75 +331,15 @@ UTexture2D* UFileTool::LoadTextureFromFile(const FString& FilePath)
     IImageWrapperModule& ImageModule =
         FModuleManager::LoadModuleChecked<IImageWrapperModule>("ImageWrapper");
 
-    EImageFormat Format = ImageModule.DetectImageFormat(FileData.GetData(), FileData.Num());
-    if (Format == EImageFormat::Invalid)
+    int32 Width = 0;
+    int32 Height = 0;
+    TArray64<uint8> RawData;
+    if (!SuperToolFileInternal::DecodeImageBytesToBGRA(ImageModule, FileData, Width, Height, RawData))
     {
         return nullptr;
     }
 
-    TSharedPtr<IImageWrapper> Wrapper = ImageModule.CreateImageWrapper(Format);
-
-    if (!Wrapper.IsValid())
-    {
-        return nullptr;
-    }
-
-    if (!Wrapper->SetCompressed(FileData.GetData(), FileData.Num()))
-    {
-        return nullptr;
-    }
-
-    TArray<uint8> RawData;
-
-    if (!Wrapper->GetRaw(ERGBFormat::BGRA, 8, RawData))
-    {
-        return nullptr;
-    }
-
-    const int32 Width = Wrapper->GetWidth();
-    const int32 Height = Wrapper->GetHeight();
-    if (Width <= 0 || Height <= 0)
-    {
-        return nullptr;
-    }
-
-    UTexture2D* Texture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8);
-    if (!Texture)
-    {
-        return nullptr;
-    }
-
-    FTexturePlatformData* PlatformData = Texture->GetPlatformData();
-    if (!PlatformData || PlatformData->Mips.Num() == 0)
-    {
-        return nullptr;
-    }
-
-    Texture->CompressionSettings = TC_VectorDisplacementmap;
-    Texture->SRGB = true;
-    Texture->NeverStream = true;
-    Texture->SetFlags(RF_Transient);
-
-    FTexture2DMipMap& Mip = PlatformData->Mips[0];
-    const int64 ExpectedBytes = static_cast<int64>(Width) * static_cast<int64>(Height) * 4;
-    if (RawData.Num() < ExpectedBytes)
-    {
-        return nullptr;
-    }
-
-    void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE);
-    if (!Data)
-    {
-        Mip.BulkData.Unlock();
-        return nullptr;
-    }
-
-    FMemory::Memcpy(Data, RawData.GetData(), ExpectedBytes);
-    Mip.BulkData.Unlock();
-
-    Texture->UpdateResource();
-
-    return Texture;
+    return SuperToolFileInternal::CreateTransientTextureFromBGRA(Width, Height, RawData.GetData(), RawData.Num());
 }
 
 bool UFileTool::SaveTextureToPNG(UTexture2D* Texture, const FString& FilePath)
@@ -161,19 +383,18 @@ bool UFileTool::SaveTextureToPNG(UTexture2D* Texture, const FString& FilePath)
 
     IImageWrapperModule& ImageModule =
         FModuleManager::LoadModuleChecked<IImageWrapperModule>("ImageWrapper");
-    TSharedPtr<IImageWrapper> PngWrapper = ImageModule.CreateImageWrapper(EImageFormat::PNG);
-    if (!PngWrapper.IsValid())
-    {
-        return false;
-    }
 
-    if (!PngWrapper->SetRaw(PixelCopy.GetData(), PixelCopy.Num(), Width, Height, ERGBFormat::BGRA, 8))
-    {
-        return false;
-    }
-
-    const TArray64<uint8>& CompressedData = PngWrapper->GetCompressed(0);
-    if (CompressedData.Num() == 0)
+    TArray64<uint8> CompressedData;
+    if (!SuperToolFileInternal::EncodeBGRAToImage(
+        ImageModule,
+        PixelCopy.GetData(),
+        PixelCopy.Num(),
+        Width,
+        Height,
+        EImageFormat::PNG,
+        Texture->SRGB != 0,
+        0,
+        CompressedData))
     {
         return false;
     }
@@ -470,4 +691,601 @@ TArray<FDataStructure> UFileTool::LoadAllExternalImagesAndTexts(const FString& R
     }
 
     return DataStructures;
+}
+
+
+/*-----------------------------------------------------------
+    RenderTarget 导出图片
+-----------------------------------------------------------*/
+
+bool UFileTool::SaveRenderTargetToImage(UTextureRenderTarget2D* RenderTarget, const FString& FilePath, bool bForceOpaqueAlpha, int32 Quality)
+{
+    if (!RenderTarget || FilePath.TrimStartAndEnd().IsEmpty())
+    {
+        return false;
+    }
+
+    FTextureRenderTargetResource* RTResource = RenderTarget->GameThread_GetRenderTargetResource();
+    if (!RTResource)
+    {
+        UE_LOG(LogSuperToolFile, Warning, TEXT("RenderTarget 资源不可用 / RenderTarget resource is not available."));
+        return false;
+    }
+
+    const int32 Width = RenderTarget->SizeX;
+    const int32 Height = RenderTarget->SizeY;
+    if (Width <= 0 || Height <= 0)
+    {
+        return false;
+    }
+
+    TArray<FColor> SurfData;
+    FReadSurfaceDataFlags ReadFlags(RCM_UNorm);
+    if (!RTResource->ReadPixels(SurfData, ReadFlags))
+    {
+        UE_LOG(LogSuperToolFile, Warning, TEXT("读取 RenderTarget 像素失败 / Failed to read pixels from RenderTarget."));
+        return false;
+    }
+
+    if (SurfData.Num() < Width * Height)
+    {
+        return false;
+    }
+
+    if (bForceOpaqueAlpha)
+    {
+        for (FColor& Pixel : SurfData)
+        {
+            Pixel.A = 255;
+        }
+    }
+
+    const FString FullPath = GetAbsolutePath(FilePath);
+    const FString Extension = FPaths::GetExtension(FullPath).ToLower();
+    const bool bIsJpeg = (Extension == TEXT("jpg") || Extension == TEXT("jpeg"));
+    const EImageFormat TargetFormat = bIsJpeg ? EImageFormat::JPEG : EImageFormat::PNG;
+    const int32 EffectiveQuality = bIsJpeg ? FMath::Clamp(Quality, 1, 100) : 0;
+
+    IImageWrapperModule& ImageModule =
+        FModuleManager::LoadModuleChecked<IImageWrapperModule>("ImageWrapper");
+
+    TArray64<uint8> CompressedData;
+    if (!SuperToolFileInternal::EncodeBGRAToImage(
+        ImageModule,
+        SurfData.GetData(),
+        static_cast<int64>(SurfData.Num()) * sizeof(FColor),
+        Width,
+        Height,
+        TargetFormat,
+        true,
+        EffectiveQuality,
+        CompressedData))
+    {
+        UE_LOG(LogSuperToolFile, Warning, TEXT("编码 RenderTarget 图片失败 / Failed to encode RenderTarget image."));
+        return false;
+    }
+
+    const FString Directory = FPaths::GetPath(FullPath);
+    if (!Directory.IsEmpty())
+    {
+        IFileManager::Get().MakeDirectory(*Directory, true);
+    }
+
+    return FFileHelper::SaveArrayToFile(CompressedData, *FullPath);
+}
+
+
+/*-----------------------------------------------------------
+    Windows 原生文件 / 文件夹对话框
+-----------------------------------------------------------*/
+
+bool UFileTool::OpenFileDialog(
+    const FString& DialogTitle,
+    const FString& DefaultPath,
+    const FString& FileTypes,
+    bool bAllowMultiple,
+    TArray<FString>& OutFilePaths)
+{
+    OutFilePaths.Reset();
+
+#if PLATFORM_WINDOWS
+    const HRESULT HrInit = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    const bool bNeedUninit = SUCCEEDED(HrInit);
+    if (FAILED(HrInit) && HrInit != RPC_E_CHANGED_MODE)
+    {
+        return false;
+    }
+
+    bool bResult = false;
+    IFileOpenDialog* Dialog = nullptr;
+    if (SUCCEEDED(::CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&Dialog))) && Dialog)
+    {
+        DWORD Options = 0;
+        if (SUCCEEDED(Dialog->GetOptions(&Options)))
+        {
+            Options |= FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST;
+            if (bAllowMultiple)
+            {
+                Options |= FOS_ALLOWMULTISELECT;
+            }
+            Dialog->SetOptions(Options);
+        }
+
+        if (!DialogTitle.IsEmpty())
+        {
+            Dialog->SetTitle(*DialogTitle);
+        }
+
+        SuperToolFileInternal::ApplyDialogDefaultFolder(Dialog, DefaultPath);
+
+        TArray<SuperToolFileInternal::FDialogFilterPair> FilterPairs;
+        SuperToolFileInternal::ParseFileTypeFilters(FileTypes, FilterPairs);
+        TArray<COMDLG_FILTERSPEC> ComFilters;
+        ComFilters.Reserve(FilterPairs.Num());
+        for (const SuperToolFileInternal::FDialogFilterPair& Pair : FilterPairs)
+        {
+            ComFilters.Add({ *Pair.Name, *Pair.Spec });
+        }
+        Dialog->SetFileTypes(static_cast<UINT>(ComFilters.Num()), ComFilters.GetData());
+        Dialog->SetFileTypeIndex(1);
+
+        if (SUCCEEDED(Dialog->Show(SuperToolFileInternal::GetParentWindowHandle())))
+        {
+            IShellItemArray* Items = nullptr;
+            if (SUCCEEDED(Dialog->GetResults(&Items)) && Items)
+            {
+                DWORD Count = 0;
+                if (SUCCEEDED(Items->GetCount(&Count)))
+                {
+                    OutFilePaths.Reserve(static_cast<int32>(Count));
+                    for (DWORD Index = 0; Index < Count; ++Index)
+                    {
+                        IShellItem* Item = nullptr;
+                        if (SUCCEEDED(Items->GetItemAt(Index, &Item)) && Item)
+                        {
+                            PWSTR RawPath = nullptr;
+                            if (SUCCEEDED(Item->GetDisplayName(SIGDN_FILESYSPATH, &RawPath)) && RawPath)
+                            {
+                                FString Selected(RawPath);
+                                FPaths::NormalizeFilename(Selected);
+                                OutFilePaths.Add(MoveTemp(Selected));
+                                ::CoTaskMemFree(RawPath);
+                            }
+                            Item->Release();
+                        }
+                    }
+                }
+                Items->Release();
+            }
+
+            bResult = OutFilePaths.Num() > 0;
+        }
+
+        Dialog->Release();
+    }
+
+    if (bNeedUninit)
+    {
+        ::CoUninitialize();
+    }
+
+    return bResult;
+#else
+    return false;
+#endif
+}
+
+bool UFileTool::SaveFileDialog(
+    const FString& DialogTitle,
+    const FString& DefaultPath,
+    const FString& DefaultFileName,
+    const FString& FileTypes,
+    FString& OutFilePath)
+{
+    OutFilePath.Empty();
+
+#if PLATFORM_WINDOWS
+    const HRESULT HrInit = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    const bool bNeedUninit = SUCCEEDED(HrInit);
+    if (FAILED(HrInit) && HrInit != RPC_E_CHANGED_MODE)
+    {
+        return false;
+    }
+
+    bool bResult = false;
+    IFileSaveDialog* Dialog = nullptr;
+    if (SUCCEEDED(::CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&Dialog))) && Dialog)
+    {
+        DWORD Options = 0;
+        if (SUCCEEDED(Dialog->GetOptions(&Options)))
+        {
+            Options |= FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST;
+            Dialog->SetOptions(Options);
+        }
+
+        if (!DialogTitle.IsEmpty())
+        {
+            Dialog->SetTitle(*DialogTitle);
+        }
+
+        if (!DefaultFileName.IsEmpty())
+        {
+            Dialog->SetFileName(*DefaultFileName);
+        }
+
+        SuperToolFileInternal::ApplyDialogDefaultFolder(Dialog, DefaultPath);
+
+        TArray<SuperToolFileInternal::FDialogFilterPair> FilterPairs;
+        SuperToolFileInternal::ParseFileTypeFilters(FileTypes, FilterPairs);
+        TArray<COMDLG_FILTERSPEC> ComFilters;
+        ComFilters.Reserve(FilterPairs.Num());
+        for (const SuperToolFileInternal::FDialogFilterPair& Pair : FilterPairs)
+        {
+            ComFilters.Add({ *Pair.Name, *Pair.Spec });
+        }
+        Dialog->SetFileTypes(static_cast<UINT>(ComFilters.Num()), ComFilters.GetData());
+        Dialog->SetFileTypeIndex(1);
+
+        const FString DefaultExt = SuperToolFileInternal::ExtractDefaultExtension(FilterPairs);
+        if (!DefaultExt.IsEmpty())
+        {
+            Dialog->SetDefaultExtension(*DefaultExt);
+        }
+
+        if (SUCCEEDED(Dialog->Show(SuperToolFileInternal::GetParentWindowHandle())))
+        {
+            IShellItem* Item = nullptr;
+            if (SUCCEEDED(Dialog->GetResult(&Item)) && Item)
+            {
+                PWSTR RawPath = nullptr;
+                if (SUCCEEDED(Item->GetDisplayName(SIGDN_FILESYSPATH, &RawPath)) && RawPath)
+                {
+                    OutFilePath = FString(RawPath);
+                    FPaths::NormalizeFilename(OutFilePath);
+                    ::CoTaskMemFree(RawPath);
+                    bResult = !OutFilePath.IsEmpty();
+                }
+                Item->Release();
+            }
+        }
+
+        Dialog->Release();
+    }
+
+    if (bNeedUninit)
+    {
+        ::CoUninitialize();
+    }
+
+    return bResult;
+#else
+    return false;
+#endif
+}
+
+bool UFileTool::OpenFolderDialog(
+    const FString& DialogTitle,
+    const FString& DefaultPath,
+    FString& OutFolderPath)
+{
+    OutFolderPath.Empty();
+
+#if PLATFORM_WINDOWS
+    const HRESULT HrInit = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    const bool bNeedUninit = SUCCEEDED(HrInit);
+    if (FAILED(HrInit) && HrInit != RPC_E_CHANGED_MODE)
+    {
+        return false;
+    }
+
+    bool bResult = false;
+    IFileOpenDialog* Dialog = nullptr;
+    if (SUCCEEDED(::CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&Dialog))) && Dialog)
+    {
+        DWORD Options = 0;
+        if (SUCCEEDED(Dialog->GetOptions(&Options)))
+        {
+            Options |= FOS_FORCEFILESYSTEM | FOS_PICKFOLDERS | FOS_PATHMUSTEXIST;
+            Dialog->SetOptions(Options);
+        }
+
+        if (!DialogTitle.IsEmpty())
+        {
+            Dialog->SetTitle(*DialogTitle);
+        }
+
+        SuperToolFileInternal::ApplyDialogDefaultFolder(Dialog, DefaultPath);
+
+        if (SUCCEEDED(Dialog->Show(SuperToolFileInternal::GetParentWindowHandle())))
+        {
+            IShellItem* Item = nullptr;
+            if (SUCCEEDED(Dialog->GetResult(&Item)) && Item)
+            {
+                PWSTR RawPath = nullptr;
+                if (SUCCEEDED(Item->GetDisplayName(SIGDN_FILESYSPATH, &RawPath)) && RawPath)
+                {
+                    OutFolderPath = FString(RawPath);
+                    FPaths::NormalizeDirectoryName(OutFolderPath);
+                    ::CoTaskMemFree(RawPath);
+                    bResult = !OutFolderPath.IsEmpty();
+                }
+                Item->Release();
+            }
+        }
+
+        Dialog->Release();
+    }
+
+    if (bNeedUninit)
+    {
+        ::CoUninitialize();
+    }
+
+    return bResult;
+#else
+    return false;
+#endif
+}
+
+
+/*-----------------------------------------------------------
+    完整文件 / 目录操作与二进制读写
+-----------------------------------------------------------*/
+
+bool UFileTool::CopyExternalFile(const FString& SourcePath, const FString& DestPath, bool bOverwrite)
+{
+    if (SourcePath.TrimStartAndEnd().IsEmpty() || DestPath.TrimStartAndEnd().IsEmpty())
+    {
+        return false;
+    }
+
+    const FString FullSource = GetAbsolutePath(SourcePath);
+    const FString FullDest = GetAbsolutePath(DestPath);
+    if (!FPaths::FileExists(FullSource))
+    {
+        return false;
+    }
+
+    const FString DestDir = FPaths::GetPath(FullDest);
+    if (!DestDir.IsEmpty())
+    {
+        IFileManager::Get().MakeDirectory(*DestDir, true);
+    }
+
+    return IFileManager::Get().Copy(*FullDest, *FullSource, bOverwrite) == COPY_OK;
+}
+
+bool UFileTool::MoveExternalFile(const FString& SourcePath, const FString& DestPath, bool bOverwrite)
+{
+    if (SourcePath.TrimStartAndEnd().IsEmpty() || DestPath.TrimStartAndEnd().IsEmpty())
+    {
+        return false;
+    }
+
+    const FString FullSource = GetAbsolutePath(SourcePath);
+    const FString FullDest = GetAbsolutePath(DestPath);
+    if (!FPaths::FileExists(FullSource))
+    {
+        return false;
+    }
+
+    const FString DestDir = FPaths::GetPath(FullDest);
+    if (!DestDir.IsEmpty())
+    {
+        IFileManager::Get().MakeDirectory(*DestDir, true);
+    }
+
+    return IFileManager::Get().Move(*FullDest, *FullSource, bOverwrite);
+}
+
+bool UFileTool::DeleteExternalFile(const FString& FilePath)
+{
+    if (FilePath.TrimStartAndEnd().IsEmpty())
+    {
+        return false;
+    }
+
+    const FString FullPath = GetAbsolutePath(FilePath);
+    if (!FPaths::FileExists(FullPath))
+    {
+        return false;
+    }
+
+    return IFileManager::Get().Delete(*FullPath, false, true);
+}
+
+bool UFileTool::CreateFolder(const FString& FolderPath)
+{
+    if (FolderPath.TrimStartAndEnd().IsEmpty())
+    {
+        return false;
+    }
+
+    const FString FullPath = GetAbsolutePath(FolderPath);
+    return IFileManager::Get().MakeDirectory(*FullPath, true);
+}
+
+bool UFileTool::DeleteFolder(const FString& FolderPath, bool bRecursive)
+{
+    if (FolderPath.TrimStartAndEnd().IsEmpty())
+    {
+        return false;
+    }
+
+    const FString FullPath = GetAbsolutePath(FolderPath);
+    if (!IFileManager::Get().DirectoryExists(*FullPath))
+    {
+        return false;
+    }
+
+    return IFileManager::Get().DeleteDirectory(*FullPath, false, bRecursive);
+}
+
+bool UFileTool::DoesFolderExist(const FString& FolderPath)
+{
+    if (FolderPath.TrimStartAndEnd().IsEmpty())
+    {
+        return false;
+    }
+
+    const FString FullPath = GetAbsolutePath(FolderPath);
+    return IFileManager::Get().DirectoryExists(*FullPath);
+}
+
+int64 UFileTool::GetExternalFileSize(const FString& FilePath)
+{
+    if (FilePath.TrimStartAndEnd().IsEmpty())
+    {
+        return -1;
+    }
+
+    const FString FullPath = GetAbsolutePath(FilePath);
+    return IFileManager::Get().FileSize(*FullPath);
+}
+
+FDateTime UFileTool::GetExternalFileModifiedTime(const FString& FilePath, bool& bFound)
+{
+    bFound = false;
+    if (FilePath.TrimStartAndEnd().IsEmpty())
+    {
+        return FDateTime::MinValue();
+    }
+
+    const FString FullPath = GetAbsolutePath(FilePath);
+    if (!FPaths::FileExists(FullPath))
+    {
+        return FDateTime::MinValue();
+    }
+
+    const FDateTime Timestamp = IFileManager::Get().GetTimeStamp(*FullPath);
+    if (Timestamp == FDateTime::MinValue())
+    {
+        return FDateTime::MinValue();
+    }
+
+    bFound = true;
+    return Timestamp;
+}
+
+bool UFileTool::ReadFileBytes(const FString& FilePath, TArray<uint8>& OutBytes)
+{
+    OutBytes.Reset();
+    if (FilePath.TrimStartAndEnd().IsEmpty())
+    {
+        return false;
+    }
+
+    const FString FullPath = GetAbsolutePath(FilePath);
+    if (!FPaths::FileExists(FullPath))
+    {
+        return false;
+    }
+
+    return FFileHelper::LoadFileToArray(OutBytes, *FullPath);
+}
+
+bool UFileTool::WriteFileBytes(const FString& FilePath, const TArray<uint8>& Bytes)
+{
+    if (FilePath.TrimStartAndEnd().IsEmpty())
+    {
+        return false;
+    }
+
+    const FString FullPath = GetAbsolutePath(FilePath);
+    const FString Directory = FPaths::GetPath(FullPath);
+    if (!Directory.IsEmpty())
+    {
+        IFileManager::Get().MakeDirectory(*Directory, true);
+    }
+
+    return FFileHelper::SaveArrayToFile(Bytes, *FullPath);
+}
+
+
+/*-----------------------------------------------------------
+    ULoadTextureFromFileAsyncAction
+-----------------------------------------------------------*/
+
+ULoadTextureFromFileAsyncAction* ULoadTextureFromFileAsyncAction::LoadTextureFromFileAsync(UObject* WorldContextObject, const FString& FilePath)
+{
+    ULoadTextureFromFileAsyncAction* Action = NewObject<ULoadTextureFromFileAsyncAction>();
+    Action->CachedWorldContext = WorldContextObject;
+    Action->TargetFilePath = FilePath;
+    return Action;
+}
+
+void ULoadTextureFromFileAsyncAction::Activate()
+{
+    if (CachedWorldContext.IsValid())
+    {
+        RegisterWithGameInstance(CachedWorldContext.Get());
+    }
+
+    if (TargetFilePath.TrimStartAndEnd().IsEmpty())
+    {
+        OnFailed.Broadcast(TEXT("图片路径为空 / Image file path is empty."));
+        SetReadyToDestroy();
+        return;
+    }
+
+    const FString FullPath = GetAbsolutePath(TargetFilePath);
+    if (!FPaths::FileExists(FullPath))
+    {
+        OnFailed.Broadcast(FString::Printf(TEXT("图片文件不存在: %s / Image file not found: %s"), *FullPath, *FullPath));
+        SetReadyToDestroy();
+        return;
+    }
+
+    // 在游戏线程获取 ImageWrapper 模块，避免在后台线程调用 ModuleManager
+    IImageWrapperModule* ImageModulePtr = &FModuleManager::LoadModuleChecked<IImageWrapperModule>("ImageWrapper");
+    TWeakObjectPtr<ULoadTextureFromFileAsyncAction> WeakSelf(this);
+
+    Async(EAsyncExecution::ThreadPool, [WeakSelf, FullPath, ImageModulePtr]()
+    {
+        TArray<uint8> FileData;
+        if (!FFileHelper::LoadFileToArray(FileData, *FullPath))
+        {
+            AsyncTask(ENamedThreads::GameThread, [WeakSelf, FullPath]()
+            {
+                if (ULoadTextureFromFileAsyncAction* Self = WeakSelf.Get())
+                {
+                    Self->OnFailed.Broadcast(FString::Printf(TEXT("读取图片文件失败: %s / Failed to read image file: %s"), *FullPath, *FullPath));
+                    Self->SetReadyToDestroy();
+                }
+            });
+            return;
+        }
+
+        int32 Width = 0;
+        int32 Height = 0;
+        TArray64<uint8> RawBGRA;
+        const bool bDecoded = ImageModulePtr && SuperToolFileInternal::DecodeImageBytesToBGRA(*ImageModulePtr, FileData, Width, Height, RawBGRA);
+
+        AsyncTask(ENamedThreads::GameThread, [WeakSelf, FullPath, bDecoded, Width, Height, MovedBGRA = MoveTemp(RawBGRA)]()
+        {
+            ULoadTextureFromFileAsyncAction* Self = WeakSelf.Get();
+            if (!Self)
+            {
+                return;
+            }
+
+            if (!bDecoded)
+            {
+                Self->OnFailed.Broadcast(FString::Printf(TEXT("解码图片失败: %s / Failed to decode image: %s"), *FullPath, *FullPath));
+                Self->SetReadyToDestroy();
+                return;
+            }
+
+            UTexture2D* Texture = SuperToolFileInternal::CreateTransientTextureFromBGRA(Width, Height, MovedBGRA.GetData(), MovedBGRA.Num());
+            if (!Texture)
+            {
+                Self->OnFailed.Broadcast(FString::Printf(TEXT("创建 Texture2D 失败: %s / Failed to create Texture2D: %s"), *FullPath, *FullPath));
+                Self->SetReadyToDestroy();
+                return;
+            }
+
+            Self->OnSuccess.Broadcast(Texture, Width, Height);
+            Self->SetReadyToDestroy();
+        });
+    });
 }
