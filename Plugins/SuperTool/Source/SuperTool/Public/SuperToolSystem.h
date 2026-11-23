@@ -125,4 +125,53 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "SuperTool|System", meta = (DisplayName = "Base64 Decode"))
 	static FString Base64Decode(const FString& Base64Text, bool& bSuccess);
+
+	/**
+	 * Compute lowercase hexadecimal MD5 hash of a UTF-8 string.
+	 * 计算 UTF-8 字符串的小写十六进制 MD5 哈希值（32 位）。
+	 */
+	UFUNCTION(BlueprintPure, Category = "SuperTool|System", meta = (DisplayName = "Compute MD5"))
+	static FString ComputeMD5(const FString& Input);
+
+	/**
+	 * Compute lowercase hexadecimal MD5 hash of a file on disk (streamed in chunks for large files).
+	 * 计算本地文件的 MD5 哈希值（分块流式读取，支持大文件，支持相对与绝对路径）。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|System", meta = (DisplayName = "Compute File MD5"))
+	static FString ComputeFileMD5(const FString& FilePath, bool& bSuccess);
+
+	/**
+	 * Compute lowercase hexadecimal SHA-256 hash of a UTF-8 string.
+	 * 计算 UTF-8 字符串的小写十六进制 SHA-256 哈希值（64 位）。
+	 */
+	UFUNCTION(BlueprintPure, Category = "SuperTool|System", meta = (DisplayName = "Compute SHA256"))
+	static FString ComputeSHA256(const FString& Input);
+
+	/**
+	 * Compute lowercase hexadecimal HMAC-SHA256 signature for API authentication.
+	 * 计算 UTF-8 文本的 HMAC-SHA256 签名（常用于第三方 HTTP API 鉴权签名）。
+	 */
+	UFUNCTION(BlueprintPure, Category = "SuperTool|System", meta = (DisplayName = "Compute HMAC-SHA256"))
+	static FString ComputeHMACSHA256(const FString& Key, const FString& Message);
+
+	/**
+	 * Percent-encode a string for safe use in URL query parameters.
+	 * 对字符串进行 URL 百分号编码（用于拼接 HTTP 查询参数）。
+	 */
+	UFUNCTION(BlueprintPure, Category = "SuperTool|System", meta = (DisplayName = "URL Encode"))
+	static FString URLEncode(const FString& Input);
+
+	/**
+	 * Decode a percent-encoded URL string.
+	 * 对 URL 编码的字符串进行解码。
+	 */
+	UFUNCTION(BlueprintPure, Category = "SuperTool|System", meta = (DisplayName = "URL Decode"))
+	static FString URLDecode(const FString& Input);
+
+	/**
+	 * Get local IPv4 addresses of active network adapters on this machine.
+	 * 获取本机活动网卡的 IPv4 地址列表（可选是否包含回环地址 127.0.0.1）。
+	 */
+	UFUNCTION(BlueprintPure, Category = "SuperTool|System", meta = (DisplayName = "Get Local IP Addresses"))
+	static TArray<FString> GetLocalIPAddresses(bool bIncludeLoopback = false);
 };
