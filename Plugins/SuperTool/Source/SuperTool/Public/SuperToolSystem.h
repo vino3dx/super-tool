@@ -2,7 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "Kismet/BlueprintAsyncActionBase.h"
 #include "SuperToolSystem.generated.h"
+
+/** Fired when an asynchronous external command finishes execution. 异步外部命令执行完毕时触发。 */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FExecuteCommandCompletedSignature, int32, ExitCode, const FString&, StdOut, const FString&, StdErr);
+
+/** Fired when an asynchronous external command fails to start or times out. 异步外部命令启动失败或超时时触发。 */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FExecuteCommandFailedSignature, const FString&, ErrorMessage);
 
 /**
  * Runtime desktop and system utility library for Blueprints.
@@ -174,4 +181,76 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "SuperTool|System", meta = (DisplayName = "Get Local IP Addresses"))
 	static TArray<FString> GetLocalIPAddresses(bool bIncludeLoopback = false);
+
+	/**
+	 * Check whether an OS process with the given ProcessId is currently running.
+	 * 检查指定进程 ID 对应的外部进程是否仍在运行。
+	 */
+	UFUNCTION(BlueprintPure, Category = "SuperTool|System", meta = (DisplayName = "Is Process Running"))
+	static bool IsProcessRunning(int32 ProcessId);
+
+	/**
+	 * Terminate an OS process by ProcessId (optionally killing its entire child process tree).
+	 * 按进程 ID 终止外部进程（可选同时终止其子进程树）。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|System", meta = (DisplayName = "Kill Process"))
+	static bool KillProcess(int32 ProcessId, bool bKillTree = false);
+
+	/**
+	 * Check whether another instance with the same UniqueAppName is already running on this machine (Win64 single-instance guard).
+	 * 检查本机是否已有相同 UniqueAppName 的程序实例在运行（Win64 防多开锁；首次调用返回 false 并持有锁直至退出）。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|System", meta = (DisplayName = "Is Another Instance Running"))
+	static bool IsAnotherInstanceRunning(const FString& UniqueAppName);
+};
+
+/**
+ * Async Blueprint node for running an external command/script and capturing StdOut, StdErr, and ExitCode without blocking the game thread.
+ * 异步执行外部命令/脚本的蓝图节点，后台捕获标准输出、错误输出与退出码，不阻塞游戏线程。
+ */
+UCLASS()
+class SUPERTOOL_API UExecuteCommandAsyncAction : public UBlueprintAsyncActionBase
+{
+	GENERATED_BODY()
+
+public:
+	/** Fired on the game thread when the process finishes. 外部进程执行结束时在游戏线程触发。 */
+	UPROPERTY(BlueprintAssignable, Category = "SuperTool|System")
+	FExecuteCommandCompletedSignature OnCompleted;
+
+	/** Fired on the game thread if the process fails to launch or times out. 启动失败或执行超时时触发。 */
+	UPROPERTY(BlueprintAssignable, Category = "SuperTool|System")
+	FExecuteCommandFailedSignature OnFailed;
+
+	/**
+	 * Run an external executable or script asynchronously and capture its output.
+	 * 异步运行外部可执行程序或脚本（如 cmd.exe、python、ffmpeg）并获取输出结果。
+	 *
+	 * @param WorldContextObject World context. 世界上下文（蓝图自动传入）。
+	 * @param ExecutablePath Full path or executable name in PATH. 可执行文件路径或 PATH 中的程序名。
+	 * @param Arguments Command-line arguments. 命令行参数。
+	 * @param WorkingDirectory Optional working directory (leave empty for default). 可选工作目录（留空使用默认目录）。
+	 * @param bHidden Launch hidden without showing a console window. 是否隐藏控制台窗口。
+	 * @param TimeoutSeconds Timeout in seconds (<= 0 disables timeout). 超时时间（秒），<= 0 表示不限制超时。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|System", meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContextObject", DisplayName = "Execute Command Async"))
+	static UExecuteCommandAsyncAction* ExecuteCommandAsync(
+		UObject* WorldContextObject,
+		const FString& ExecutablePath,
+		const FString& Arguments = TEXT(""),
+		const FString& WorkingDirectory = TEXT(""),
+		bool bHidden = true,
+		float TimeoutSeconds = 30.0f
+	);
+
+	virtual void Activate() override;
+
+private:
+	FString TargetExecutable;
+	FString TargetArguments;
+	FString TargetWorkingDir;
+	bool bLaunchHidden = true;
+	float CommandTimeoutSeconds = 30.0f;
+
+	TWeakObjectPtr<UObject> CachedWorldContext;
 };
