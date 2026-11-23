@@ -41,3 +41,7 @@ CrashReportClient/
 # 6. 忽略系统产生的垃圾文件
 .DS_Store
 Thumbs.db
+
+# 7. 忽略 AI 工具本地记忆目录
+.codebuddy/memory/
+.workbuddy/memory/
