@@ -1,4 +1,6 @@
 #include "SuperToolSystem.h"
+#include "SuperToolCompat.h"
+#include "Async/Async.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformProcess.h"
@@ -12,6 +14,15 @@
 #include "GenericPlatform/GenericPlatformHttp.h"
 #include "SocketSubsystem.h"
 #include "IPAddress.h"
+
+#if PLATFORM_WINDOWS
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <Windows.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#ifdef DELETE
+#undef DELETE
+#endif
+#endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogSuperToolSystem, Log, All);
 
@@ -572,4 +583,264 @@ TArray<FString> USystemTool::GetLocalIPAddresses(bool bIncludeLoopback)
 	}
 
 	return Result;
+}
+
+bool USystemTool::IsProcessRunning(int32 ProcessId)
+{
+	if (ProcessId <= 0)
+	{
+		return false;
+	}
+
+	return FPlatformProcess::IsApplicationRunning(static_cast<uint32>(ProcessId));
+}
+
+bool USystemTool::KillProcess(int32 ProcessId, bool bKillTree)
+{
+	if (ProcessId <= 0)
+	{
+		return false;
+	}
+
+	FProcHandle Handle = FPlatformProcess::OpenProcess(static_cast<uint32>(ProcessId));
+	if (!Handle.IsValid())
+	{
+		return false;
+	}
+
+	FPlatformProcess::TerminateProc(Handle, bKillTree);
+	FPlatformProcess::CloseProc(Handle);
+	return true;
+}
+
+bool USystemTool::IsAnotherInstanceRunning(const FString& UniqueAppName)
+{
+#if PLATFORM_WINDOWS
+	const FString CleanName = UniqueAppName.TrimStartAndEnd();
+	if (CleanName.IsEmpty())
+	{
+		return false;
+	}
+
+	static FCriticalSection MutexMapLock;
+	static TMap<FString, HANDLE> OwnedMutexes;
+
+	FScopeLock Lock(&MutexMapLock);
+	if (OwnedMutexes.Contains(CleanName))
+	{
+		// 当前进程已持有该锁，说明不是“另一个”实例
+		return false;
+	}
+
+	const FString MutexName = FString::Printf(TEXT("Local\\SuperTool_SingleInstance_%s"), *CleanName);
+	HANDLE MutexHandle = ::CreateMutexW(nullptr, 0, *MutexName);
+	if (!MutexHandle)
+	{
+		return false;
+	}
+
+	if (::GetLastError() == ERROR_ALREADY_EXISTS)
+	{
+		::CloseHandle(MutexHandle);
+		return true;
+	}
+
+	OwnedMutexes.Add(CleanName, MutexHandle);
+	return false;
+#else
+	return false;
+#endif
+}
+
+// ============================================================================
+// UExecuteCommandAsyncAction
+// ============================================================================
+
+UExecuteCommandAsyncAction* UExecuteCommandAsyncAction::ExecuteCommandAsync(
+	UObject* WorldContextObject,
+	const FString& ExecutablePath,
+	const FString& Arguments,
+	const FString& WorkingDirectory,
+	bool bHidden,
+	float TimeoutSeconds)
+{
+	UExecuteCommandAsyncAction* Action = NewObject<UExecuteCommandAsyncAction>();
+	Action->CachedWorldContext = WorldContextObject;
+	Action->TargetExecutable = ExecutablePath.TrimStartAndEnd();
+	Action->TargetArguments = Arguments;
+	Action->TargetWorkingDir = WorkingDirectory.TrimStartAndEnd();
+	Action->bLaunchHidden = bHidden;
+	Action->CommandTimeoutSeconds = TimeoutSeconds;
+	return Action;
+}
+
+void UExecuteCommandAsyncAction::Activate()
+{
+	if (CachedWorldContext.IsValid())
+	{
+		RegisterWithGameInstance(CachedWorldContext.Get());
+	}
+
+	if (TargetExecutable.IsEmpty())
+	{
+		OnFailed.Broadcast(TEXT("可执行程序路径为空 / Executable path is empty."));
+		SetReadyToDestroy();
+		return;
+	}
+
+	const FString Exe = TargetExecutable;
+	const FString Args = TargetArguments;
+	FString WorkDir = TargetWorkingDir;
+	if (!WorkDir.IsEmpty() && FPaths::IsRelative(WorkDir))
+	{
+		WorkDir = FPaths::Combine(USystemTool::GetProjectOrLaunchDirectory(), WorkDir);
+		FPaths::NormalizeDirectoryName(WorkDir);
+	}
+
+	const bool bHidden = bLaunchHidden;
+	const float Timeout = CommandTimeoutSeconds;
+	TWeakObjectPtr<UExecuteCommandAsyncAction> WeakSelf(this);
+
+	Async(EAsyncExecution::ThreadPool, [WeakSelf, Exe, Args, WorkDir, bHidden, Timeout]()
+	{
+		void* ReadPipeOut = nullptr;
+		void* WritePipeOut = nullptr;
+		if (!FPlatformProcess::CreatePipe(ReadPipeOut, WritePipeOut))
+		{
+			AsyncTask(ENamedThreads::GameThread, [WeakSelf]()
+			{
+				if (UExecuteCommandAsyncAction* Self = WeakSelf.Get())
+				{
+					Self->OnFailed.Broadcast(TEXT("创建标准输出管道失败 / Failed to create stdout pipe."));
+					Self->SetReadyToDestroy();
+				}
+			});
+			return;
+		}
+
+		void* ReadPipeErr = nullptr;
+		void* WritePipeErr = nullptr;
+#if SUPERTOOL_UE_VERSION_AT_LEAST(5, 1, 0)
+		const bool bHasErrPipe = FPlatformProcess::CreatePipe(ReadPipeErr, WritePipeErr);
+#else
+		const bool bHasErrPipe = false;
+#endif
+
+		const TCHAR* OptionalWorkDir = WorkDir.IsEmpty() ? nullptr : *WorkDir;
+		uint32 ProcessId = 0;
+
+#if SUPERTOOL_UE_VERSION_AT_LEAST(5, 1, 0)
+		FProcHandle ProcHandle = FPlatformProcess::CreateProc(
+			*Exe,
+			*Args,
+			false,
+			bHidden,
+			bHidden,
+			&ProcessId,
+			0,
+			OptionalWorkDir,
+			WritePipeOut,
+			nullptr,
+			bHasErrPipe ? WritePipeErr : nullptr
+		);
+#else
+		FProcHandle ProcHandle = FPlatformProcess::CreateProc(
+			*Exe,
+			*Args,
+			false,
+			bHidden,
+			bHidden,
+			&ProcessId,
+			0,
+			OptionalWorkDir,
+			WritePipeOut,
+			nullptr
+		);
+#endif
+
+		if (!ProcHandle.IsValid())
+		{
+			FPlatformProcess::ClosePipe(ReadPipeOut, WritePipeOut);
+			if (bHasErrPipe)
+			{
+				FPlatformProcess::ClosePipe(ReadPipeErr, WritePipeErr);
+			}
+
+			AsyncTask(ENamedThreads::GameThread, [WeakSelf, Exe]()
+			{
+				if (UExecuteCommandAsyncAction* Self = WeakSelf.Get())
+				{
+					Self->OnFailed.Broadcast(FString::Printf(
+						TEXT("启动外部命令失败: %s / Failed to launch command: %s"), *Exe, *Exe));
+					Self->SetReadyToDestroy();
+				}
+			});
+			return;
+		}
+
+		FString CapturedOut;
+		FString CapturedErr;
+		const double StartTime = FPlatformTime::Seconds();
+		bool bTimedOut = false;
+
+		while (FPlatformProcess::IsProcRunning(ProcHandle))
+		{
+			CapturedOut += FPlatformProcess::ReadPipe(ReadPipeOut);
+			if (bHasErrPipe)
+			{
+				CapturedErr += FPlatformProcess::ReadPipe(ReadPipeErr);
+			}
+
+			if (Timeout > 0.0f && (FPlatformTime::Seconds() - StartTime) > static_cast<double>(Timeout))
+			{
+				bTimedOut = true;
+				FPlatformProcess::TerminateProc(ProcHandle, true);
+				break;
+			}
+
+			FPlatformProcess::Sleep(0.01f);
+		}
+
+		// 进程退出后再排空管道剩余输出
+		CapturedOut += FPlatformProcess::ReadPipe(ReadPipeOut);
+		if (bHasErrPipe)
+		{
+			CapturedErr += FPlatformProcess::ReadPipe(ReadPipeErr);
+		}
+
+		int32 ExitCode = -1;
+		if (!bTimedOut)
+		{
+			FPlatformProcess::GetProcReturnCode(ProcHandle, &ExitCode);
+		}
+
+		FPlatformProcess::CloseProc(ProcHandle);
+		FPlatformProcess::ClosePipe(ReadPipeOut, WritePipeOut);
+		if (bHasErrPipe)
+		{
+			FPlatformProcess::ClosePipe(ReadPipeErr, WritePipeErr);
+		}
+
+		AsyncTask(ENamedThreads::GameThread, [WeakSelf, bTimedOut, Timeout, ExitCode, OutText = MoveTemp(CapturedOut), ErrText = MoveTemp(CapturedErr)]()
+		{
+			UExecuteCommandAsyncAction* Self = WeakSelf.Get();
+			if (!Self)
+			{
+				return;
+			}
+
+			if (bTimedOut)
+			{
+				Self->OnFailed.Broadcast(FString::Printf(
+					TEXT("命令执行超时（超过 %.1f 秒）并已终止 / Command timed out after %.1f seconds and was terminated."),
+					Timeout, Timeout));
+			}
+			else
+			{
+				Self->OnCompleted.Broadcast(ExitCode, OutText, ErrText);
+			}
+
+			Self->SetReadyToDestroy();
+		});
+	});
 }
