@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "SuperToolActor.h"
 #include "FileWatcher.generated.h"
 
 /**
@@ -35,7 +35,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFileWatchErrorSignature, const FStr
  * 采用非阻塞定时快照对比，不锁定被监听文件夹、不创建额外线程，Actor 结束时自动停止。
  */
 UCLASS()
-class SUPERTOOL_API AFileWatcher : public AActor
+class SUPERTOOL_API AFileWatcher : public ASuperToolActor
 {
 	GENERATED_BODY()
 

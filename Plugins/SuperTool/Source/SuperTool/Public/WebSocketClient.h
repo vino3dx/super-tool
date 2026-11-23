@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "SuperToolActor.h"
 #include "WebSocketClient.generated.h"
 
 class IWebSocket;
@@ -44,7 +44,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWebSocketReconnectingSignature, int
  * 放置或生成 Actor -> Connect WebSocket -> Send WebSocket Text；Actor 销毁或关卡结束时自动断开。
  */
 UCLASS()
-class SUPERTOOL_API AWebSocketClient : public AActor
+class SUPERTOOL_API AWebSocketClient : public ASuperToolActor
 {
 	GENERATED_BODY()
 

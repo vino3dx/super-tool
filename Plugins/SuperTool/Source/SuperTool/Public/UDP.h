@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "SuperToolActor.h"
 #include "Sockets.h"
 #include "UDP.generated.h"
 
@@ -54,7 +54,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUDPErrorSignature, const FString&, 
  * UDP 通信 Actor，支持轮询与事件两种接收模式。
  */
 UCLASS()
-class SUPERTOOL_API AUDP : public AActor
+class SUPERTOOL_API AUDP : public ASuperToolActor
 {
 	GENERATED_BODY()
 
