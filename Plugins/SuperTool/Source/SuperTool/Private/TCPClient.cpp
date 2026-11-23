@@ -43,6 +43,7 @@ ATCPClient::ATCPClient()
 
 void ATCPClient::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	CancelReconnectTimer();
 	ReleaseSocket();
 
 	Super::EndPlay(EndPlayReason);
@@ -68,9 +69,20 @@ void ATCPClient::BeginDestroy()
 
 bool ATCPClient::ConnectTCP(const FString& Host, int32 Port, EUDPDataFormat DataFormat, ETCPMessageFraming Framing, float ConnectTimeout)
 {
-	// 重复连接时先关闭旧连接
+	return ConnectInternal(Host, Port, DataFormat, Framing, ConnectTimeout, true);
+}
+
+bool ATCPClient::ConnectInternal(const FString& Host, int32 Port, EUDPDataFormat DataFormat, ETCPMessageFraming Framing, float ConnectTimeout, bool bResetRetryCount)
+{
+	// 重复连接时先取消挂起重连并关闭旧连接
+	CancelReconnectTimer();
 	ReleaseSocket();
 	LastError.Empty();
+
+	if (bResetRetryCount)
+	{
+		CurrentReconnectAttempt = 0;
+	}
 
 	const FString TrimmedHost = Host.TrimStartAndEnd();
 
@@ -100,6 +112,8 @@ bool ATCPClient::ConnectTCP(const FString& Host, int32 Port, EUDPDataFormat Data
 		return false;
 	}
 
+	LastHost = TrimmedHost;
+	LastPort = Port;
 	ReceiveFormat = DataFormat;
 	ReceiveFraming = Framing;
 	ConnectTimeoutSeconds = ConnectTimeout > 0.0f ? ConnectTimeout : 5.0f;
@@ -187,8 +201,23 @@ void ATCPClient::BeginSocketConnect(const TSharedRef<FInternetAddr>& Address)
 
 void ATCPClient::DisconnectTCP()
 {
-	// 主动断开不广播 OnTCPDisconnected，避免蓝图在事件里回调 Disconnect 造成递归
+	// 主动断开取消自动重连，且不广播 OnTCPDisconnected，避免蓝图在事件里回调 Disconnect 造成递归
+	CancelReconnectTimer();
+	CurrentReconnectAttempt = 0;
 	ReleaseSocket();
+}
+
+void ATCPClient::SetAutoReconnect(bool bEnable, float RetryIntervalSeconds, int32 MaxRetryAttempts)
+{
+	bAutoReconnectEnabled = bEnable;
+	AutoReconnectInterval = FMath::Max(0.2f, RetryIntervalSeconds);
+	AutoReconnectMaxAttempts = FMath::Max(0, MaxRetryAttempts);
+
+	if (!bAutoReconnectEnabled)
+	{
+		CancelReconnectTimer();
+		CurrentReconnectAttempt = 0;
+	}
 }
 
 bool ATCPClient::IsTCPConnected() const
@@ -239,6 +268,7 @@ void ATCPClient::PollConnect()
 	{
 		bIsConnecting = false;
 		bIsConnected = true;
+		CurrentReconnectAttempt = 0;
 		ReadBuffer.SetNumUninitialized(TCPReadChunkSize);
 		LineBuffer.Reset();
 		LastError.Empty();
@@ -298,8 +328,7 @@ void ATCPClient::PollReceive()
 
 		if (ReceiveFraming == ETCPMessageFraming::None)
 		{
-			const FString Message = SuperToolDataFormat::BytesToString(ReadBuffer.GetData(), BytesRead, ReceiveFormat);
-			OnTCPDataReceived.Broadcast(Message);
+			DispatchChunk(ReadBuffer.GetData(), BytesRead);
 
 			if (Serial != ConnectionSerial)
 			{
@@ -311,7 +340,7 @@ void ATCPClient::PollReceive()
 			LineBuffer.Append(ReadBuffer.GetData(), BytesRead);
 
 			// 先拆出所有完整行，再统一广播，避免事件回调中修改缓冲区
-			TArray<FString> Lines;
+			TArray<TArray<uint8>> CompletedLines;
 			int32 LineStart = 0;
 			for (int32 Index = 0; Index < LineBuffer.Num(); ++Index)
 			{
@@ -326,7 +355,14 @@ void ATCPClient::PollReceive()
 					--LineEnd;
 				}
 
-				Lines.Add(SuperToolDataFormat::BytesToString(LineBuffer.GetData() + LineStart, LineEnd - LineStart, ReceiveFormat));
+				TArray<uint8> LineBytes;
+				const int32 LineLen = LineEnd - LineStart;
+				if (LineLen > 0)
+				{
+					LineBytes.SetNumUninitialized(LineLen);
+					FMemory::Memcpy(LineBytes.GetData(), LineBuffer.GetData() + LineStart, LineLen);
+				}
+				CompletedLines.Add(MoveTemp(LineBytes));
 				LineStart = Index + 1;
 			}
 
@@ -345,9 +381,9 @@ void ATCPClient::PollReceive()
 				}
 			}
 
-			for (const FString& Line : Lines)
+			for (const TArray<uint8>& Line : CompletedLines)
 			{
-				OnTCPDataReceived.Broadcast(Line);
+				DispatchChunk(Line.GetData(), Line.Num());
 
 				if (Serial != ConnectionSerial)
 				{
@@ -387,19 +423,30 @@ bool ATCPClient::SendTCP(const FString& Message, EUDPDataFormat DataFormat, bool
 		Payload.Add('\n');
 	}
 
-	if (Payload.Num() == 0)
+	return SendTCPBytes(Payload);
+}
+
+bool ATCPClient::SendTCPBytes(const TArray<uint8>& Data)
+{
+	if (!Socket || !bIsConnected)
+	{
+		ReportError(TEXT("TCP 未连接，无法发送 / TCP is not connected; cannot send."));
+		return false;
+	}
+
+	if (Data.Num() == 0)
 	{
 		LastError.Empty();
 		return true;
 	}
 
-	if (SendQueue.Num() + Payload.Num() > TCPMaxSendQueueBytes)
+	if (SendQueue.Num() + Data.Num() > TCPMaxSendQueueBytes)
 	{
 		ReportError(TEXT("TCP 发送队列已满（8 MB），服务器接收过慢 / TCP send queue is full (8 MB); the server is not reading fast enough."));
 		return false;
 	}
 
-	SendQueue.Append(Payload);
+	SendQueue.Append(Data);
 
 	if (!FlushSend())
 	{
@@ -408,6 +455,32 @@ bool ATCPClient::SendTCP(const FString& Message, EUDPDataFormat DataFormat, bool
 
 	LastError.Empty();
 	return true;
+}
+
+void ATCPClient::DispatchChunk(const uint8* Data, int32 Num)
+{
+	const uint32 Serial = ConnectionSerial;
+
+	if (OnTCPBytesReceived.IsBound())
+	{
+		TArray<uint8> RawCopy;
+		if (Data && Num > 0)
+		{
+			RawCopy.SetNumUninitialized(Num);
+			FMemory::Memcpy(RawCopy.GetData(), Data, Num);
+		}
+		OnTCPBytesReceived.Broadcast(RawCopy);
+		if (Serial != ConnectionSerial)
+		{
+			return;
+		}
+	}
+
+	if (OnTCPDataReceived.IsBound())
+	{
+		const FString Message = SuperToolDataFormat::BytesToString(Data, Num, ReceiveFormat);
+		OnTCPDataReceived.Broadcast(Message);
+	}
 }
 
 bool ATCPClient::FlushSend()
@@ -489,12 +562,72 @@ void ATCPClient::HandleConnectionLost(const FString& Reason)
 	ReleaseSocket();
 	LastError = Reason;
 	OnTCPDisconnected.Broadcast(Reason);
+
+	if (!bIsConnected && !bIsConnecting)
+	{
+		TryScheduleReconnect();
+	}
 }
 
 void ATCPClient::HandleConnectFailed(const FString& Reason)
 {
 	ReleaseSocket();
 	ReportError(Reason);
+
+	if (!bIsConnected && !bIsConnecting)
+	{
+		TryScheduleReconnect();
+	}
+}
+
+void ATCPClient::TryScheduleReconnect()
+{
+	if (!bAutoReconnectEnabled || LastHost.IsEmpty() || LastPort < 1)
+	{
+		return;
+	}
+
+	if (AutoReconnectMaxAttempts > 0 && CurrentReconnectAttempt >= AutoReconnectMaxAttempts)
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	CancelReconnectTimer();
+	World->GetTimerManager().SetTimer(ReconnectTimerHandle, this, &ATCPClient::HandleReconnectTimer, AutoReconnectInterval, false);
+}
+
+void ATCPClient::CancelReconnectTimer()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ReconnectTimerHandle);
+	}
+	ReconnectTimerHandle.Invalidate();
+}
+
+void ATCPClient::HandleReconnectTimer()
+{
+	if (!bAutoReconnectEnabled || bIsConnected || bIsConnecting || LastHost.IsEmpty() || LastPort < 1)
+	{
+		return;
+	}
+
+	++CurrentReconnectAttempt;
+	OnTCPReconnecting.Broadcast(CurrentReconnectAttempt);
+
+	// 允许蓝图在 OnTCPReconnecting 中取消自动重连或手动发起连接
+	if (!bAutoReconnectEnabled || bIsConnected || bIsConnecting)
+	{
+		return;
+	}
+
+	ConnectInternal(LastHost, LastPort, ReceiveFormat, ReceiveFraming, ConnectTimeoutSeconds, false);
 }
 
 void ATCPClient::ReportError(const FString& InError)

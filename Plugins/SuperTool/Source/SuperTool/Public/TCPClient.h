@@ -27,11 +27,17 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FTCPConnectedSignature);
 /** Fired when data is received. 收到数据时触发。 */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FTCPDataReceivedSignature, const FString&, Message);
 
+/** Fired when raw bytes are received. 收到原始字节数据时触发。 */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FTCPBytesReceivedSignature, const TArray<uint8>&, Data);
+
 /** Fired when the connection is closed by the server or the network. 连接被服务端或网络断开时触发。 */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FTCPDisconnectedSignature, const FString&, Reason);
 
 /** Fired when a TCP error occurs. TCP 发生错误时触发。 */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FTCPErrorSignature, const FString&, ErrorMessage);
+
+/** Fired right before an automatic reconnect attempt starts. 自动断线重连尝试开始前触发。 */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FTCPReconnectingSignature, int32, AttemptNumber);
 
 /**
  * Lightweight TCP client actor. Non-blocking, no extra threads, polled only while connecting or connected.
@@ -100,6 +106,20 @@ public:
 	bool SendTCP(const FString& Message, EUDPDataFormat DataFormat = EUDPDataFormat::UTF8, bool bAppendNewLine = false);
 
 	/**
+	 * Send a raw byte array. Data that cannot be sent immediately is queued and flushed automatically.
+	 * 发送原始二进制字节数组；无法立即发出的数据会进入队列并自动续发。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|TCP", meta = (DisplayName = "Send TCP Bytes"))
+	bool SendTCPBytes(const TArray<uint8>& Data);
+
+	/**
+	 * Configure automatic reconnection after unexpected disconnects or connection failures.
+	 * 配置意外断线或连接失败后的自动重连策略（MaxRetryAttempts = 0 表示无限重试）。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|TCP", meta = (DisplayName = "Set TCP Auto Reconnect"))
+	void SetAutoReconnect(bool bEnable, float RetryIntervalSeconds = 3.0f, int32 MaxRetryAttempts = 0);
+
+	/**
 	 * Whether the connection is established.
 	 * 连接是否已建立。
 	 */
@@ -128,6 +148,13 @@ public:
 	FTCPDataReceivedSignature OnTCPDataReceived;
 
 	/**
+	 * Fired when raw bytes are received (respects Framing; zero overhead when unbound).
+	 * 收到原始字节数据时触发（受 Framing 拆分方式影响；未绑定时无额外开销）。
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "SuperTool|TCP")
+	FTCPBytesReceivedSignature OnTCPBytesReceived;
+
+	/**
 	 * Fired when the connection is closed by the server or the network. You can reconnect inside this event.
 	 * 连接被服务端或网络断开时触发，可在此事件中直接重连。
 	 */
@@ -141,7 +168,29 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "SuperTool|TCP")
 	FTCPErrorSignature OnTCPError;
 
+	/**
+	 * Fired right before an automatic reconnect attempt starts.
+	 * 自动重连尝试开始前触发。
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "SuperTool|TCP")
+	FTCPReconnectingSignature OnTCPReconnecting;
+
 private:
+	/** Internal connect helper shared by manual connect and auto-reconnect. 供手动连接与自动重连共用的内部连接实现。 */
+	bool ConnectInternal(const FString& Host, int32 Port, EUDPDataFormat DataFormat, ETCPMessageFraming Framing, float ConnectTimeout, bool bResetRetryCount);
+
+	/** Schedule an automatic reconnect timer if enabled. 如已启用自动重连则安排定时重试。 */
+	void TryScheduleReconnect();
+
+	/** Cancel any pending reconnect timer. 取消挂起的自动重连定时器。 */
+	void CancelReconnectTimer();
+
+	/** Timer callback for automatic reconnect. 自动重连定时器回调。 */
+	void HandleReconnectTimer();
+
+	/** Deliver one chunk to Blueprint string/bytes events. 将一个数据块派发给蓝图事件。 */
+	void DispatchChunk(const uint8* Data, int32 Num);
+
 	/** Create the socket and start a non-blocking connect. 创建 Socket 并发起非阻塞连接。 */
 	void BeginSocketConnect(const TSharedRef<FInternetAddr>& Address);
 
@@ -189,6 +238,15 @@ private:
 
 	/** Target description used in messages. 用于提示信息的目标描述。 */
 	FString TargetDescription;
+
+	/** Last connection target and auto-reconnect state. 最近连接目标与自动重连状态。 */
+	FString LastHost;
+	int32 LastPort = 0;
+	bool bAutoReconnectEnabled = false;
+	float AutoReconnectInterval = 3.0f;
+	int32 AutoReconnectMaxAttempts = 0;
+	int32 CurrentReconnectAttempt = 0;
+	FTimerHandle ReconnectTimerHandle;
 
 	/** Reused read buffer, allocated only while connected. 复用的读缓冲区，仅连接期间分配。 */
 	TArray<uint8> ReadBuffer;
