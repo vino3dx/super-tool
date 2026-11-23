@@ -117,4 +117,25 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "SuperTool|JSON", meta = (DisplayName = "Make JSON From Map"))
 	static FString MakeJsonFromMap(const TMap<FString, FString>& KeyValues, bool bPrettyPrint = false);
+
+	/**
+	 * Get all key names of a JSON object at FieldPath (leave FieldPath empty for the root object).
+	 * 获取指定路径 JSON 对象的所有键名（FieldPath 留空可获取根对象的键名）。
+	 */
+	UFUNCTION(BlueprintPure, Category = "SuperTool|JSON", meta = (DisplayName = "Get JSON Object Keys"))
+	static TArray<FString> GetJsonObjectKeys(const FString& JsonString, const FString& FieldPath, bool& bFound);
+
+	/**
+	 * Get the number of elements in a JSON array at FieldPath (leave FieldPath empty for a root array).
+	 * 获取指定路径 JSON 数组的元素个数（FieldPath 留空可获取根数组长度）。
+	 */
+	UFUNCTION(BlueprintPure, Category = "SuperTool|JSON", meta = (DisplayName = "Get JSON Array Length"))
+	static int32 GetJsonArrayLength(const FString& JsonString, const FString& FieldPath, bool& bFound);
+
+	/**
+	 * Append a string value to a JSON array at FieldPath (creates intermediate objects and the array if missing).
+	 * 向指定路径的 JSON 数组追加字符串元素（中间对象或目标数组不存在时自动创建）。
+	 */
+	UFUNCTION(BlueprintPure, Category = "SuperTool|JSON", meta = (DisplayName = "Append JSON Array String"))
+	static FString AppendJsonArrayString(const FString& JsonString, const FString& FieldPath, const FString& Value, bool& bSuccess);
 };

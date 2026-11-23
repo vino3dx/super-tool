@@ -581,3 +581,120 @@ FString UJsonTool::MakeJsonFromMap(const TMap<FString, FString>& KeyValues, bool
 	SuperToolJsonInternal::SerializeObject(RootObj, bPrettyPrint, Output);
 	return Output;
 }
+
+TArray<FString> UJsonTool::GetJsonObjectKeys(const FString& JsonString, const FString& FieldPath, bool& bFound)
+{
+	bFound = false;
+	TArray<FString> Keys;
+
+	TSharedPtr<FJsonValue> Root;
+	if (!SuperToolJsonInternal::DeserializeAny(JsonString, Root))
+	{
+		return Keys;
+	}
+
+	const TSharedPtr<FJsonValue> Target = SuperToolJsonInternal::ResolvePath(Root, FieldPath);
+	if (!Target.IsValid() || Target->Type != EJson::Object)
+	{
+		return Keys;
+	}
+
+	const TSharedPtr<FJsonObject> Obj = Target->AsObject();
+	if (!Obj.IsValid())
+	{
+		return Keys;
+	}
+
+	Keys.Reserve(Obj->Values.Num());
+	for (const auto& Pair : Obj->Values)
+	{
+		Keys.Add(FString(FStringView(Pair.Key)));
+	}
+	bFound = true;
+	return Keys;
+}
+
+int32 UJsonTool::GetJsonArrayLength(const FString& JsonString, const FString& FieldPath, bool& bFound)
+{
+	bFound = false;
+
+	TSharedPtr<FJsonValue> Root;
+	if (!SuperToolJsonInternal::DeserializeAny(JsonString, Root))
+	{
+		return 0;
+	}
+
+	const TSharedPtr<FJsonValue> Target = SuperToolJsonInternal::ResolvePath(Root, FieldPath);
+	if (!Target.IsValid() || Target->Type != EJson::Array)
+	{
+		return 0;
+	}
+
+	bFound = true;
+	return Target->AsArray().Num();
+}
+
+FString UJsonTool::AppendJsonArrayString(const FString& JsonString, const FString& FieldPath, const FString& Value, bool& bSuccess)
+{
+	bSuccess = false;
+
+	TArray<SuperToolJsonInternal::FPathToken> Tokens;
+	if (!SuperToolJsonInternal::ParsePathTokens(FieldPath, Tokens) || Tokens.Num() == 0)
+	{
+		return JsonString;
+	}
+
+	for (const SuperToolJsonInternal::FPathToken& Token : Tokens)
+	{
+		if (Token.bIsIndex)
+		{
+			return JsonString;
+		}
+	}
+
+	TSharedPtr<FJsonObject> RootObj;
+	if (!SuperToolJsonInternal::DeserializeObject(JsonString, RootObj))
+	{
+		return JsonString;
+	}
+
+	TSharedPtr<FJsonObject> CurrentObj = RootObj;
+	for (int32 i = 0; i < Tokens.Num() - 1; ++i)
+	{
+		const FString& Segment = Tokens[i].FieldName;
+		TSharedPtr<FJsonObject> NextObj;
+		const TSharedPtr<FJsonValue> Existing = CurrentObj->TryGetField(Segment);
+
+		if (Existing.IsValid() && Existing->Type == EJson::Object)
+		{
+			NextObj = Existing->AsObject();
+		}
+		else
+		{
+			NextObj = MakeShared<FJsonObject>();
+			CurrentObj->SetObjectField(Segment, NextObj);
+		}
+
+		CurrentObj = NextObj;
+	}
+
+	const FString& TargetKey = Tokens.Last().FieldName;
+	TArray<TSharedPtr<FJsonValue>> Arr;
+	const TSharedPtr<FJsonValue> ExistingTarget = CurrentObj->TryGetField(TargetKey);
+	if (ExistingTarget.IsValid() && ExistingTarget->Type == EJson::Array)
+	{
+		Arr = ExistingTarget->AsArray();
+	}
+
+	Arr.Add(MakeShared<FJsonValueString>(Value));
+	CurrentObj->SetArrayField(TargetKey, Arr);
+
+	FString Output;
+	if (SuperToolJsonInternal::SerializeObject(RootObj.ToSharedRef(), false, Output))
+	{
+		bSuccess = true;
+		return Output;
+	}
+
+	return JsonString;
+}
