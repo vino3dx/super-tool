@@ -1,4 +1,5 @@
 ﻿#include "WindowTool.h"
+#include "SuperToolCompat.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Slate/SceneViewport.h"
@@ -14,13 +15,54 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogSuperToolWindow, Log, All);
 
-static TSharedPtr<SWindow> GetActiveGameWindow()
+namespace SuperToolWindowInternal
 {
-    if (GEngine && GEngine->GameViewport)
+    static TSharedPtr<SWindow> GetActiveGameWindow()
     {
-        return GEngine->GameViewport->GetWindow();
+        if (GEngine && GEngine->GameViewport)
+        {
+            return GEngine->GameViewport->GetWindow();
+        }
+        return nullptr;
     }
-    return nullptr;
+
+    static void MoveSlateWindow(const TSharedRef<SWindow>& Window, const FVector2D& Position)
+    {
+#if SUPERTOOL_UE_VERSION_AT_LEAST(5, 2, 0)
+        Window->MoveWindowTo(FVector2f(static_cast<float>(Position.X), static_cast<float>(Position.Y)));
+#else
+        Window->MoveWindowTo(Position);
+#endif
+    }
+
+    static void ResizeSlateWindow(const TSharedRef<SWindow>& Window, const FVector2D& Size)
+    {
+#if SUPERTOOL_UE_VERSION_AT_LEAST(5, 2, 0)
+        Window->Resize(FVector2f(static_cast<float>(Size.X), static_cast<float>(Size.Y)));
+#else
+        Window->Resize(Size);
+#endif
+    }
+
+    static FVector2D GetSlateWindowPosition(const TSharedRef<SWindow>& Window)
+    {
+#if SUPERTOOL_UE_VERSION_AT_LEAST(5, 2, 0)
+        const FVector2f Pos = Window->GetPositionInScreen();
+        return FVector2D(static_cast<double>(Pos.X), static_cast<double>(Pos.Y));
+#else
+        return Window->GetPositionInScreen();
+#endif
+    }
+
+    static FVector2D GetSlateWindowSize(const TSharedRef<SWindow>& Window)
+    {
+#if SUPERTOOL_UE_VERSION_AT_LEAST(5, 2, 0)
+        const FVector2f Size = Window->GetSizeInScreen();
+        return FVector2D(static_cast<double>(Size.X), static_cast<double>(Size.Y));
+#else
+        return Window->GetSizeInScreen();
+#endif
+    }
 }
 
 //================================================================================
@@ -35,7 +77,7 @@ void UWindowTool::SetGameWindowPosition(int32 PosX, int32 PosY)
         if (Window.IsValid())
         {
             // 移动窗口到指定位置
-            Window->MoveWindowTo(FVector2D(PosX, PosY));
+            SuperToolWindowInternal::MoveSlateWindow(Window.ToSharedRef(), FVector2D(PosX, PosY));
             UE_LOG(LogSuperToolWindow, Log, TEXT("窗口已移动到位置 (%d, %d)"), PosX, PosY);
         }
         else
@@ -58,7 +100,7 @@ void UWindowTool::SetGameWindowSize(int32 Width, int32 Height)
         if (Window.IsValid())
         {
             // 调整窗口大小
-            Window->Resize(FVector2D(Width, Height));
+            SuperToolWindowInternal::ResizeSlateWindow(Window.ToSharedRef(), FVector2D(Width, Height));
             UE_LOG(LogSuperToolWindow, Log, TEXT("窗口大小已调整为宽: %d, 高: %d"), Width, Height);
         }
         else
@@ -77,10 +119,10 @@ FVector2D UWindowTool::GetGameWindowPosition()
 {
     if (GEngine && GEngine->GameViewport)
     {
-        TSharedPtr<SWindow>Window = GEngine->GameViewport->GetWindow();
+        TSharedPtr<SWindow> Window = GEngine->GameViewport->GetWindow();
         if (Window.IsValid())
         {
-            return Window->GetPositionInScreen();
+            return SuperToolWindowInternal::GetSlateWindowPosition(Window.ToSharedRef());
         }
     }
 
@@ -93,10 +135,10 @@ FVector2D UWindowTool::GetGameWindowSize()
 {
     if (GEngine && GEngine->GameViewport)
     {
-        TSharedPtr<SWindow>Window = GEngine->GameViewport->GetWindow();
+        TSharedPtr<SWindow> Window = GEngine->GameViewport->GetWindow();
         if (Window.IsValid())
         {
-            return Window->GetSizeInScreen();
+            return SuperToolWindowInternal::GetSlateWindowSize(Window.ToSharedRef());
         }
     }
     UE_LOG(LogSuperToolWindow, Warning, TEXT("无法获取窗口大小"));
@@ -105,7 +147,7 @@ FVector2D UWindowTool::GetGameWindowSize()
 
 void UWindowTool::SetWindowTitle(const FString& Title)
 {
-    if (const TSharedPtr<SWindow> Window = GetActiveGameWindow())
+    if (const TSharedPtr<SWindow> Window = SuperToolWindowInternal::GetActiveGameWindow())
     {
         Window->SetTitle(FText::FromString(Title));
     }
@@ -114,7 +156,7 @@ void UWindowTool::SetWindowTitle(const FString& Title)
 bool UWindowTool::SetWindowAlwaysOnTop(bool bAlwaysOnTop)
 {
 #if PLATFORM_WINDOWS
-    const TSharedPtr<SWindow> Window = GetActiveGameWindow();
+    const TSharedPtr<SWindow> Window = SuperToolWindowInternal::GetActiveGameWindow();
     if (!Window.IsValid())
     {
         return false;
@@ -145,7 +187,7 @@ bool UWindowTool::SetWindowAlwaysOnTop(bool bAlwaysOnTop)
 
 void UWindowTool::MinimizeWindow()
 {
-    if (const TSharedPtr<SWindow> Window = GetActiveGameWindow())
+    if (const TSharedPtr<SWindow> Window = SuperToolWindowInternal::GetActiveGameWindow())
     {
         Window->Minimize();
     }
@@ -153,7 +195,7 @@ void UWindowTool::MinimizeWindow()
 
 void UWindowTool::MaximizeWindow()
 {
-    if (const TSharedPtr<SWindow> Window = GetActiveGameWindow())
+    if (const TSharedPtr<SWindow> Window = SuperToolWindowInternal::GetActiveGameWindow())
     {
         Window->Maximize();
     }
@@ -161,7 +203,7 @@ void UWindowTool::MaximizeWindow()
 
 void UWindowTool::RestoreWindow()
 {
-    if (const TSharedPtr<SWindow> Window = GetActiveGameWindow())
+    if (const TSharedPtr<SWindow> Window = SuperToolWindowInternal::GetActiveGameWindow())
     {
         Window->Restore();
     }
@@ -213,7 +255,7 @@ TArray<FSuperToolMonitorInfo> UWindowTool::GetDisplayMonitors()
 
 bool UWindowTool::MoveWindowToMonitor(int32 MonitorIndex, bool bMatchWorkAreaSize)
 {
-    const TSharedPtr<SWindow> Window = GetActiveGameWindow();
+    const TSharedPtr<SWindow> Window = SuperToolWindowInternal::GetActiveGameWindow();
     if (!Window.IsValid())
     {
         return false;
@@ -227,10 +269,10 @@ bool UWindowTool::MoveWindowToMonitor(int32 MonitorIndex, bool bMatchWorkAreaSiz
     }
 
     const FSuperToolMonitorInfo& Target = Monitors[MonitorIndex];
-    Window->MoveWindowTo(Target.WorkAreaPosition);
+    SuperToolWindowInternal::MoveSlateWindow(Window.ToSharedRef(), Target.WorkAreaPosition);
     if (bMatchWorkAreaSize && Target.WorkAreaSize.X > 0.0 && Target.WorkAreaSize.Y > 0.0)
     {
-        Window->Resize(Target.WorkAreaSize);
+        SuperToolWindowInternal::ResizeSlateWindow(Window.ToSharedRef(), Target.WorkAreaSize);
     }
 
     return true;

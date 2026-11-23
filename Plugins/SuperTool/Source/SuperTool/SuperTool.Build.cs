@@ -25,6 +25,7 @@ public class SuperTool : ModuleRules
         // 私有依赖模块（只在CPP内部使用）
         PrivateDependencyModuleNames.AddRange(new string[]
         {
+            "ImageCore",       // 现代 FImage / FImageView 图像像素处理（UE 5.1+）
             "WebSockets",      // WebSocket客户端（IWebSocket / FWebSocketsModule）
             "HTTP",            // HTTP客户端（IHttpRequest / FHttpModule）
             "Json",            // JSON序列化与解析（FJsonObject / FJsonSerializer）

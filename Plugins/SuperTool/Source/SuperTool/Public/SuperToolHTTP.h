@@ -4,6 +4,10 @@
 #include "Kismet/BlueprintAsyncActionBase.h"
 #include "SuperToolHTTP.generated.h"
 
+#ifdef DELETE
+#undef DELETE
+#endif
+
 /**
  * HTTP request method.
  * HTTP 请求方法。

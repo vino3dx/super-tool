@@ -1,4 +1,5 @@
 #include "TCPClient.h"
+#include "SuperToolCompat.h"
 #include "Sockets.h"
 #include "SocketSubsystem.h"
 #include "IPAddress.h"
@@ -6,18 +7,13 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "Async/Async.h"
-#include "Runtime/Launch/Resources/Version.h"
 #include "SuperToolDataFormat.h"
 
 namespace
 {
 	inline void RemoveLeadingBytesNoShrink(TArray<uint8>& Buffer, int32 Count)
 	{
-#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 5)
-		Buffer.RemoveAt(0, Count, EAllowShrinking::No);
-#else
-		Buffer.RemoveAt(0, Count, false);
-#endif
+		SuperToolCompat::RemoveLeadingNoShrink(Buffer, Count);
 	}
 }
 
