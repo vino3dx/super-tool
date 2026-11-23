@@ -1,9 +1,9 @@
 {
 	"FileVersion": 3,
-	"Version": 19,
-	"VersionName": "4.5.2",
+	"Version": 20,
+	"VersionName": "4.6.0",
 	"FriendlyName": "Super Tool",
-	"Description": "is a versatile utility plugin for Unreal Engine. It supports UDP send/receive, external file loading (TXT, images, INI) after packaging, and runtime window positioning and resizing. Simple, powerful, and easy to use.",
+	"Description": "A lightweight Blueprint utility toolkit for Unreal Engine supporting UDP, TCP, WebSocket, HTTP, Serial Port, JSON, CSV, QR Code, external files/images/WAV, directory watching, INI config, window control, and desktop system utilities.",
 	"Category": "Vino Studio",
 	"CreatedBy": "Vino",
 	"CreatedByURL": "https://vinofx.com",
