@@ -4,6 +4,7 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "Kismet/BlueprintAsyncActionBase.h"
 #include "Engine/Texture2D.h"
+#include "SuperToolResult.h"
 #include "FileTool.generated.h"
 
 class UTextureRenderTarget2D;
@@ -24,7 +25,6 @@ struct SUPERTOOL_API FDataStructure
     GENERATED_BODY()
 
 public:
-
     FDataStructure()
         : Title(TEXT(""))
         , Content(TEXT(""))
@@ -280,6 +280,10 @@ class SUPERTOOL_API ULoadTextureFromFileAsyncAction : public UBlueprintAsyncActi
     GENERATED_BODY()
 
 public:
+    /** Unified terminal result. Existing OnSuccess/OnFailed events remain available for compatibility. */
+    UPROPERTY(BlueprintAssignable, Category = "SuperTool|File")
+    FSuperToolAsyncCompletedSignature OnCompleted;
+
     /** Fired on the game thread when the Texture2D is ready. 图片解码并创建 Texture2D 成功时触发。 */
     UPROPERTY(BlueprintAssignable, Category = "SuperTool|File")
     FLoadTextureAsyncSuccessSignature OnSuccess;

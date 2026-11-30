@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "Kismet/BlueprintAsyncActionBase.h"
+#include "SuperToolResult.h"
 #include "SuperToolSystem.generated.h"
 
 /** Fired when an asynchronous external command finishes execution. 异步外部命令执行完毕时触发。 */
@@ -214,6 +215,10 @@ class SUPERTOOL_API UExecuteCommandAsyncAction : public UBlueprintAsyncActionBas
 	GENERATED_BODY()
 
 public:
+	/** Unified terminal result. Existing OnCompleted/OnFailed events remain available for compatibility. */
+	UPROPERTY(BlueprintAssignable, Category = "SuperTool|System")
+	FSuperToolAsyncCompletedSignature OnResult;
+
 	/** Fired on the game thread when the process finishes. 外部进程执行结束时在游戏线程触发。 */
 	UPROPERTY(BlueprintAssignable, Category = "SuperTool|System")
 	FExecuteCommandCompletedSignature OnCompleted;

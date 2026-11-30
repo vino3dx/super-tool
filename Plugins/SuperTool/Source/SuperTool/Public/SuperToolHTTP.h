@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintAsyncActionBase.h"
+#include "SuperToolResult.h"
 #include "SuperToolHTTP.generated.h"
 
 class UTexture2D;
@@ -73,6 +74,9 @@ class SUPERTOOL_API UHTTPRequestAsyncAction : public UBlueprintAsyncActionBase
 	GENERATED_BODY()
 
 public:
+	/** Unified terminal result. Existing OnSuccess/OnFailed events remain available for compatibility. */
+	UPROPERTY(BlueprintAssignable, Category = "SuperTool|HTTP")
+	FSuperToolAsyncCompletedSignature OnCompleted;
 	/**
 	 * Fired when the server responds with a 2xx status code.
 	 * 服务器返回 2xx 状态码时触发。
@@ -133,6 +137,9 @@ class SUPERTOOL_API UHTTPDownloadFileAsyncAction : public UBlueprintAsyncActionB
 	GENERATED_BODY()
 
 public:
+	/** Unified terminal result. Existing OnSuccess/OnFailed events remain available for compatibility. */
+	UPROPERTY(BlueprintAssignable, Category = "SuperTool|HTTP")
+	FSuperToolAsyncCompletedSignature OnCompleted;
 	/**
 	 * Fired periodically as download bytes arrive.
 	 * 下载过程中周期性触发进度更新。
@@ -194,6 +201,9 @@ class SUPERTOOL_API UHTTPDownloadImageAsyncAction : public UBlueprintAsyncAction
 	GENERATED_BODY()
 
 public:
+	/** Unified terminal result. Existing OnSuccess/OnFailed events remain available for compatibility. */
+	UPROPERTY(BlueprintAssignable, Category = "SuperTool|HTTP")
+	FSuperToolAsyncCompletedSignature OnCompleted;
 	/** Fired when the image is downloaded and decoded into a Texture2D. 图片下载并解码成功时触发。 */
 	UPROPERTY(BlueprintAssignable, Category = "SuperTool|HTTP")
 	FHTTPDownloadImageSuccessSignature OnSuccess;

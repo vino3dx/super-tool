@@ -130,6 +130,7 @@ void UHTTPRequestAsyncAction::Activate()
 			*TargetURL, *TargetURL);
 		UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
 		OnFailed.Broadcast(0, Error, FString());
+		OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error));
 		SetReadyToDestroy();
 		return;
 	}
@@ -182,6 +183,7 @@ void UHTTPRequestAsyncAction::Activate()
 					*Self->TargetURL, *Self->TargetURL);
 				UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
 				Self->OnFailed.Broadcast(0, Error, FString());
+				Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error));
 				Self->SetReadyToDestroy();
 				return;
 			}
@@ -194,6 +196,7 @@ void UHTTPRequestAsyncAction::Activate()
 				FHTTPHeaderMap HeaderWrapper;
 				HeaderWrapper.Headers = SuperToolHTTPInternal::ParseResponseHeaders(Response);
 				Self->OnSuccess.Broadcast(StatusCode, ResponseBody, HeaderWrapper);
+				Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Success(StatusCode));
 			}
 			else
 			{
@@ -202,6 +205,7 @@ void UHTTPRequestAsyncAction::Activate()
 					StatusCode, StatusCode);
 				UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s (%s)"), *Error, *Self->TargetURL);
 				Self->OnFailed.Broadcast(StatusCode, Error, ResponseBody);
+				Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error, StatusCode));
 			}
 
 			Self->SetReadyToDestroy();
@@ -214,6 +218,7 @@ void UHTTPRequestAsyncAction::Activate()
 			*TargetURL, *TargetURL);
 		UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
 		OnFailed.Broadcast(0, Error, FString());
+		OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error));
 		SetReadyToDestroy();
 	}
 }
@@ -252,6 +257,7 @@ void UHTTPDownloadFileAsyncAction::Activate()
 			*TargetURL, *TargetURL);
 		UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
 		OnFailed.Broadcast(0, Error);
+		OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error));
 		SetReadyToDestroy();
 		return;
 	}
@@ -261,6 +267,7 @@ void UHTTPDownloadFileAsyncAction::Activate()
 		const FString Error = TEXT("保存路径为空 / Save file path is empty.");
 		UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
 		OnFailed.Broadcast(0, Error);
+		OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error));
 		SetReadyToDestroy();
 		return;
 	}
@@ -347,6 +354,7 @@ void UHTTPDownloadFileAsyncAction::Activate()
 					*Self->TargetURL, *Self->TargetURL);
 				UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
 				Self->OnFailed.Broadcast(0, Error);
+				Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error));
 				Self->SetReadyToDestroy();
 				return;
 			}
@@ -359,6 +367,7 @@ void UHTTPDownloadFileAsyncAction::Activate()
 					StatusCode, StatusCode);
 				UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s (%s)"), *Error, *Self->TargetURL);
 				Self->OnFailed.Broadcast(StatusCode, Error);
+				Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error, StatusCode));
 				Self->SetReadyToDestroy();
 				return;
 			}
@@ -377,11 +386,13 @@ void UHTTPDownloadFileAsyncAction::Activate()
 					*Self->TargetSavePath, *Self->TargetSavePath);
 				UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
 				Self->OnFailed.Broadcast(StatusCode, Error);
+				Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error, StatusCode));
 				Self->SetReadyToDestroy();
 				return;
 			}
 
 			Self->OnSuccess.Broadcast(Self->TargetSavePath, Content.Num());
+			Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Success(StatusCode));
 			Self->SetReadyToDestroy();
 		});
 
@@ -392,6 +403,7 @@ void UHTTPDownloadFileAsyncAction::Activate()
 			*TargetURL, *TargetURL);
 		UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
 		OnFailed.Broadcast(0, Error);
+		OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error));
 		SetReadyToDestroy();
 	}
 }
@@ -428,6 +440,7 @@ void UHTTPDownloadImageAsyncAction::Activate()
 			*TargetURL, *TargetURL);
 		UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
 		OnFailed.Broadcast(0, Error);
+		OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error));
 		SetReadyToDestroy();
 		return;
 	}
@@ -469,6 +482,7 @@ void UHTTPDownloadImageAsyncAction::Activate()
 					*Self->TargetURL, *Self->TargetURL);
 				UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
 				Self->OnFailed.Broadcast(0, Error);
+				Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error));
 				Self->SetReadyToDestroy();
 				return;
 			}
@@ -481,6 +495,7 @@ void UHTTPDownloadImageAsyncAction::Activate()
 					StatusCode, StatusCode);
 				UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s (%s)"), *Error, *Self->TargetURL);
 				Self->OnFailed.Broadcast(StatusCode, Error);
+				Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error, StatusCode));
 				Self->SetReadyToDestroy();
 				return;
 			}
@@ -489,6 +504,7 @@ void UHTTPDownloadImageAsyncAction::Activate()
 			if (ImageBytes.Num() == 0)
 			{
 				Self->OnFailed.Broadcast(StatusCode, TEXT("下载的图片内容为空 / Downloaded image content is empty."));
+				Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(TEXT("下载的图片内容为空 / Downloaded image content is empty."), StatusCode));
 				Self->SetReadyToDestroy();
 				return;
 			}
@@ -550,6 +566,7 @@ void UHTTPDownloadImageAsyncAction::Activate()
 							*CapturedURL, *CapturedURL);
 						UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
 						Target->OnFailed.Broadcast(StatusCode, Error);
+						Target->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error, StatusCode));
 						Target->SetReadyToDestroy();
 						return;
 					}
@@ -559,6 +576,7 @@ void UHTTPDownloadImageAsyncAction::Activate()
 					if (!Texture || !PlatformData || PlatformData->Mips.Num() == 0)
 					{
 						Target->OnFailed.Broadcast(StatusCode, TEXT("创建 Texture2D 失败 / Failed to create Texture2D."));
+						Target->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(TEXT("创建 Texture2D 失败 / Failed to create Texture2D."), StatusCode));
 						Target->SetReadyToDestroy();
 						return;
 					}
@@ -575,6 +593,7 @@ void UHTTPDownloadImageAsyncAction::Activate()
 					{
 						Mip.BulkData.Unlock();
 						Target->OnFailed.Broadcast(StatusCode, TEXT("锁定纹理内存失败 / Failed to lock texture mip data."));
+						Target->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(TEXT("锁定纹理内存失败 / Failed to lock texture mip data."), StatusCode));
 						Target->SetReadyToDestroy();
 						return;
 					}
@@ -584,6 +603,7 @@ void UHTTPDownloadImageAsyncAction::Activate()
 					Texture->UpdateResource();
 
 					Target->OnSuccess.Broadcast(Texture, Width, Height);
+					Target->OnCompleted.Broadcast(FSuperToolAsyncResult::Success(StatusCode));
 					Target->SetReadyToDestroy();
 				});
 			});
@@ -596,6 +616,7 @@ void UHTTPDownloadImageAsyncAction::Activate()
 			*TargetURL, *TargetURL);
 		UE_LOG(LogSuperToolHTTP, Warning, TEXT("%s"), *Error);
 		OnFailed.Broadcast(0, Error);
+		OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error));
 		SetReadyToDestroy();
 	}
 }

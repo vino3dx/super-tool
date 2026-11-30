@@ -1420,6 +1420,7 @@ void ULoadTextureFromFileAsyncAction::Activate()
     if (TargetFilePath.TrimStartAndEnd().IsEmpty())
     {
         OnFailed.Broadcast(TEXT("图片路径为空 / Image file path is empty."));
+        OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(TEXT("图片路径为空 / Image file path is empty.")));
         SetReadyToDestroy();
         return;
     }
@@ -1427,7 +1428,9 @@ void ULoadTextureFromFileAsyncAction::Activate()
     const FString FullPath = GetAbsolutePath(TargetFilePath);
     if (!FPaths::FileExists(FullPath))
     {
-        OnFailed.Broadcast(FString::Printf(TEXT("图片文件不存在: %s / Image file not found: %s"), *FullPath, *FullPath));
+        const FString Error = FString::Printf(TEXT("图片文件不存在: %s / Image file not found: %s"), *FullPath, *FullPath);
+        OnFailed.Broadcast(Error);
+        OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error));
         SetReadyToDestroy();
         return;
     }
@@ -1445,7 +1448,9 @@ void ULoadTextureFromFileAsyncAction::Activate()
             {
                 if (ULoadTextureFromFileAsyncAction* Self = WeakSelf.Get())
                 {
-                    Self->OnFailed.Broadcast(FString::Printf(TEXT("读取图片文件失败: %s / Failed to read image file: %s"), *FullPath, *FullPath));
+                    const FString Error = FString::Printf(TEXT("读取图片文件失败: %s / Failed to read image file: %s"), *FullPath, *FullPath);
+                    Self->OnFailed.Broadcast(Error);
+                    Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error));
                     Self->SetReadyToDestroy();
                 }
             });
@@ -1467,7 +1472,9 @@ void ULoadTextureFromFileAsyncAction::Activate()
 
             if (!bDecoded)
             {
-                Self->OnFailed.Broadcast(FString::Printf(TEXT("解码图片失败: %s / Failed to decode image: %s"), *FullPath, *FullPath));
+                const FString Error = FString::Printf(TEXT("解码图片失败: %s / Failed to decode image: %s"), *FullPath, *FullPath);
+                Self->OnFailed.Broadcast(Error);
+                Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error));
                 Self->SetReadyToDestroy();
                 return;
             }
@@ -1475,12 +1482,15 @@ void ULoadTextureFromFileAsyncAction::Activate()
             UTexture2D* Texture = SuperToolFileInternal::CreateTransientTextureFromBGRA(Width, Height, MovedBGRA.GetData(), MovedBGRA.Num());
             if (!Texture)
             {
-                Self->OnFailed.Broadcast(FString::Printf(TEXT("创建 Texture2D 失败: %s / Failed to create Texture2D: %s"), *FullPath, *FullPath));
+                const FString Error = FString::Printf(TEXT("创建 Texture2D 失败: %s / Failed to create Texture2D: %s"), *FullPath, *FullPath);
+                Self->OnFailed.Broadcast(Error);
+                Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error));
                 Self->SetReadyToDestroy();
                 return;
             }
 
             Self->OnSuccess.Broadcast(Texture, Width, Height);
+            Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Success());
             Self->SetReadyToDestroy();
         });
     });

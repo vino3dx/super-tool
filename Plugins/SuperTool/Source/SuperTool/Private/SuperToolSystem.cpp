@@ -684,6 +684,7 @@ void UExecuteCommandAsyncAction::Activate()
 	if (TargetExecutable.IsEmpty())
 	{
 		OnFailed.Broadcast(TEXT("可执行程序路径为空 / Executable path is empty."));
+		OnResult.Broadcast(FSuperToolAsyncResult::Failure(TEXT("可执行程序路径为空 / Executable path is empty.")));
 		SetReadyToDestroy();
 		return;
 	}
@@ -712,6 +713,7 @@ void UExecuteCommandAsyncAction::Activate()
 				if (UExecuteCommandAsyncAction* Self = WeakSelf.Get())
 				{
 					Self->OnFailed.Broadcast(TEXT("创建标准输出管道失败 / Failed to create stdout pipe."));
+					Self->OnResult.Broadcast(FSuperToolAsyncResult::Failure(TEXT("创建标准输出管道失败 / Failed to create stdout pipe.")));
 					Self->SetReadyToDestroy();
 				}
 			});
@@ -770,8 +772,10 @@ void UExecuteCommandAsyncAction::Activate()
 			{
 				if (UExecuteCommandAsyncAction* Self = WeakSelf.Get())
 				{
-					Self->OnFailed.Broadcast(FString::Printf(
-						TEXT("启动外部命令失败: %s / Failed to launch command: %s"), *Exe, *Exe));
+					const FString Error = FString::Printf(
+						TEXT("启动外部命令失败: %s / Failed to launch command: %s"), *Exe, *Exe);
+					Self->OnFailed.Broadcast(Error);
+					Self->OnResult.Broadcast(FSuperToolAsyncResult::Failure(Error));
 					Self->SetReadyToDestroy();
 				}
 			});
@@ -831,13 +835,16 @@ void UExecuteCommandAsyncAction::Activate()
 
 			if (bTimedOut)
 			{
-				Self->OnFailed.Broadcast(FString::Printf(
+				const FString Error = FString::Printf(
 					TEXT("命令执行超时（超过 %.1f 秒）并已终止 / Command timed out after %.1f seconds and was terminated."),
-					Timeout, Timeout));
+					Timeout, Timeout);
+				Self->OnFailed.Broadcast(Error);
+				Self->OnResult.Broadcast(FSuperToolAsyncResult::Failure(Error, 0, ESuperToolAsyncStatus::TimedOut));
 			}
 			else
 			{
 				Self->OnCompleted.Broadcast(ExitCode, OutText, ErrText);
+				Self->OnResult.Broadcast(FSuperToolAsyncResult::Success(ExitCode));
 			}
 
 			Self->SetReadyToDestroy();

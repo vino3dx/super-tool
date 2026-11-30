@@ -10,6 +10,7 @@
 #include "SuperToolDataFormat.h"
 
 namespace
+
 {
 	inline void RemoveLeadingBytesNoShrink(TArray<uint8>& Buffer, int32 Count)
 	{

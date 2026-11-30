@@ -116,6 +116,15 @@ Super Tool 是一款面向虚幻引擎开发者的实用工具插件。它把四
 | `Send HTTP Request` | 发送异步 HTTP/HTTPS 请求（支持 `GET` / `POST` / `PUT` / `DELETE` / `PATCH` / `HEAD`、自定义 Headers、请求体与超时），提供 `OnSuccess`（含状态码、响应体、响应头）与 `OnFailed` 引脚 |
 | `Download File HTTP` | 异步下载远程文件到本地磁盘（自动创建父目录，支持相对与绝对路径），提供 `OnProgress`、`OnSuccess`、`OnFailed` 引脚 |
 
+#### 2.5.1 统一异步结果
+
+HTTP 请求、HTTP 文件/图片下载、外部图片异步加载和异步执行命令节点现在都提供统一结果事件：
+
+- HTTP 与文件节点：`OnCompleted`
+- 外部命令节点：`OnResult`（因为该节点已有旧版 `OnCompleted` 输出事件）
+
+统一结果结构 `FSuperToolAsyncResult` 包含 `Status`、`Code`、`ErrorMessage` 和 `bSuccess`。其中 `Status` 可用于区分 `Succeeded`、`Failed`、`TimedOut` 和 `Canceled`；`Code` 在 HTTP 节点中是 HTTP 状态码，在命令节点中是进程退出码。原有 `OnSuccess`、`OnFailed` 和命令节点旧版 `OnCompleted` 事件保持不变，已有蓝图无需修改。
+
 ### 2.6 JSON 工具
 
 函数库 `JsonTool`，节点位于蓝图分类 `SuperTool|JSON`，支持点号嵌套路径与数组下标（如 `user.profile.name`、`items[0].title`）：
