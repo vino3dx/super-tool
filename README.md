@@ -1,5 +1,7 @@
 <div align="center">
 
+<a id="english"></a>
+
 # Super Tool
 
 **Blueprint-ready runtime utilities for Unreal Engine.**
@@ -10,7 +12,7 @@
 
 [👉 **Get Super Tool on FAB Marketplace**](https://fab.com/s/8cc2582d9a39)
 
-[English](README.md) · [简体中文](README.zh-CN.md)
+[English](#english) · [简体中文](#中文)
 
 ![Super Tool](Marketing/Hero/super-tool-readme-preview-1200x675.png)
 
@@ -68,3 +70,45 @@ To build the development project in this repository, generate Visual Studio proj
 ## License and commercial use
 
 Commercial licensing and usage terms for the Super Tool plugin are governed by the [FAB product page](https://fab.com/s/8cc2582d9a39). Please review the applicable terms before distributing the plugin or products that include it.
+
+---
+
+<a id="中文"></a>
+
+# Super Tool（中文）
+
+[English](#english) · [中文](#中文)
+
+**面向 Unreal Engine 的蓝图运行时工具插件。**
+
+[👉 **前往 FAB Marketplace 获取 Super Tool**](https://fab.com/s/8cc2582d9a39)
+
+Super Tool 是一个由 C++ 驱动的 Unreal Engine 工具插件，将网络通信、数据解析、外部文件与媒体加载、窗口控制和桌面系统能力封装为易用的蓝图节点。它适合快速制作展览互动、数字标牌、桌面工具、数据可视化、网络控制程序和原型应用，减少重复编写底层 C++ 的工作。
+
+## 核心特性
+
+- UDP、TCP、WebSocket 和 HTTP/HTTPS 通信
+- JSON、CSV 数据解析与文件读写
+- 外部图片、WAV 音频和运行时 QR Code 加载/生成
+- 窗口位置、尺寸、多显示器与置顶控制
+- INI 配置、剪贴板、进程、命令行、环境变量与编码工具
+- Win64 串口通信和文件目录监听
+- 适用于 Unreal Engine 5.0.3 至 5.9+
+
+## 详细文档
+
+README 只负责介绍产品特性和典型使用场景；节点参数、安装步骤、示例和故障排查请查看详细手册：
+
+- [English Manual](HELP.en.md)
+- [中文使用手册](HELP.zh-CN.md)
+
+## 相关链接
+
+- [FAB Marketplace](https://fab.com/s/8cc2582d9a39)
+- [演示文件](https://drive.google.com/drive/folders/12L-YYYwZrZU2NG2W451nDYHZtAm-7TgJ?usp=drive_link)
+- [官网](https://vinofx.com)
+- [问题反馈](https://github.com/vino3dx/super-tool/issues)
+
+## 授权
+
+Super Tool 插件的商业授权和使用条款以 [FAB 商品页](https://fab.com/s/8cc2582d9a39) 为准。发布包含本插件的产品前，请先阅读适用条款。
