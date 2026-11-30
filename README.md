@@ -6,7 +6,7 @@
 
 **Blueprint-ready runtime utilities for Unreal Engine.**
 
-[![Version](https://img.shields.io/badge/Version-4.6.0-2563eb?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
+[![Version](https://img.shields.io/badge/Version-5.0.0-2563eb?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
 [![Engine](https://img.shields.io/badge/Unreal%20Engine-5.0.3%20--%205.9%2B-334155?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
 [![Platform](https://img.shields.io/badge/Platform-Win64-0ea5e9?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
 
