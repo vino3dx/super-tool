@@ -42,7 +42,13 @@ struct SUPERTOOL_API FSuperToolMonitorInfo
     bool bIsPrimary = false;
 };
 
-UCLASS()
+/**
+ * Runtime game-window and multi-monitor utility library.
+ * 运行时游戏窗口与多显示器控制工具库。
+ * 继承关系：UWindowTool -> UBlueprintFunctionLibrary。
+ * Inheritance: UWindowTool -> UBlueprintFunctionLibrary.
+ */
+UCLASS(meta = (DisplayName = "SuperTool Window Tool"))
 class SUPERTOOL_API UWindowTool : public UBlueprintFunctionLibrary
 {
     GENERATED_BODY()

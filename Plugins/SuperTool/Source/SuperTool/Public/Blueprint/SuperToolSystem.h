@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "Kismet/BlueprintAsyncActionBase.h"
-#include "SuperToolResult.h"
+#include "Shared/SuperToolResult.h"
 #include "SuperToolSystem.generated.h"
 
 /** Fired when an asynchronous external command finishes execution. 异步外部命令执行完毕时触发。 */
@@ -16,8 +16,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FExecuteCommandFailedSignature, cons
  * Runtime desktop and system utility library for Blueprints.
  * Covers clipboard, external processes, URL/folder opening, command-line arguments, timestamps, and Base64.
  * 运行时桌面与系统工具蓝图函数库：剪贴板、外部进程启动、打开网页/文件夹、命令行参数、时间戳与 Base64 编解码。
+ * 继承关系：USystemTool -> UBlueprintFunctionLibrary。
+ * Inheritance: USystemTool -> UBlueprintFunctionLibrary.
  */
-UCLASS()
+UCLASS(meta = (DisplayName = "SuperTool System Tool"))
 class SUPERTOOL_API USystemTool : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
@@ -208,8 +210,10 @@ public:
 /**
  * Async Blueprint node for running an external command/script and capturing StdOut, StdErr, and ExitCode without blocking the game thread.
  * 异步执行外部命令/脚本的蓝图节点，后台捕获标准输出、错误输出与退出码，不阻塞游戏线程。
+ * 继承关系：UExecuteCommandAsyncAction -> UBlueprintAsyncActionBase。
+ * Inheritance: UExecuteCommandAsyncAction -> UBlueprintAsyncActionBase.
  */
-UCLASS()
+UCLASS(meta = (DisplayName = "Execute Command Async"))
 class SUPERTOOL_API UExecuteCommandAsyncAction : public UBlueprintAsyncActionBase
 {
 	GENERATED_BODY()

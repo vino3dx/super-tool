@@ -1,4 +1,5 @@
 #include "SuperToolHTTP.h"
+#include "Core/SuperToolPath.h"
 #include "SuperToolCompat.h"
 #include "Async/Async.h"
 #include "HttpModule.h"
@@ -77,18 +78,7 @@ namespace SuperToolHTTPInternal
 			return FString();
 		}
 
-		if (FPaths::IsRelative(Path))
-		{
-#if WITH_EDITOR
-			const FString BaseDir = FPaths::ProjectDir();
-#else
-			const FString BaseDir = FPaths::LaunchDir();
-#endif
-			Path = FPaths::Combine(BaseDir, Path);
-		}
-
-		FPaths::NormalizeFilename(Path);
-		return Path;
+		return SuperToolPath::ResolveRuntimePath(Path);
 	}
 }
 

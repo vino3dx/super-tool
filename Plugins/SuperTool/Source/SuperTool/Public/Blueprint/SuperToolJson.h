@@ -8,8 +8,10 @@
  * Lightweight JSON parsing, querying, and building library for Blueprints.
  * Supports dot paths and array indices such as "user.name" or "items[0].title".
  * 轻量级蓝图 JSON 解析、查询与构建工具库，支持点号路径与数组下标（如 "user.name"、"items[0].title"）。
+ * 继承关系：UJsonTool -> UBlueprintFunctionLibrary。
+ * Inheritance: UJsonTool -> UBlueprintFunctionLibrary.
  */
-UCLASS()
+UCLASS(meta = (DisplayName = "SuperTool JSON Tool"))
 class SUPERTOOL_API UJsonTool : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()

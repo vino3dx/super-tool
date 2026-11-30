@@ -1,4 +1,5 @@
 #include "SuperToolSystem.h"
+#include "Core/SuperToolPath.h"
 #include "SuperToolCompat.h"
 #include "Async/Async.h"
 #include "HAL/PlatformApplicationMisc.h"
@@ -375,13 +376,7 @@ FString USystemTool::GetMachineName()
 
 FString USystemTool::GetProjectOrLaunchDirectory()
 {
-#if WITH_EDITOR
-	FString Dir = FPaths::ProjectDir();
-#else
-	FString Dir = FPaths::LaunchDir();
-#endif
-	FPaths::NormalizeDirectoryName(Dir);
-	return Dir;
+	return SuperToolPath::GetRuntimeDirectory();
 }
 
 FString USystemTool::Base64Encode(const FString& PlainText)

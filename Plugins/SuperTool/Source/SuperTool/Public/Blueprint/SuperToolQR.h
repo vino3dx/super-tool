@@ -25,8 +25,10 @@ enum class EQRCodeErrorCorrection : uint8
 /**
  * Pure C++ runtime QR code generator producing crisp Texture2D assets for UMG, materials, and PNG export.
  * 纯 C++ 零依赖运行时二维码生成库，直接生成清晰锐利的 Texture2D，可用于 UMG、材质或导出 PNG。
+ * 继承关系：UQRCodeTool -> UBlueprintFunctionLibrary。
+ * Inheritance: UQRCodeTool -> UBlueprintFunctionLibrary.
  */
-UCLASS()
+UCLASS(meta = (DisplayName = "SuperTool QR Code Tool"))
 class SUPERTOOL_API UQRCodeTool : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()

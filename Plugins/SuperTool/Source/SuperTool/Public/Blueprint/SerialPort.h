@@ -17,7 +17,20 @@ enum class ESerialParity : uint8
 	/** Odd parity. / 奇校验。 */
 	Odd   UMETA(DisplayName = "Odd", ToolTip = "Odd parity. / 奇校验。"),
 	/** Even parity. / 偶校验。 */
-	Even  UMETA(DisplayName = "Even", ToolTip = "Even parity. / 偶校验。")
+	Even  UMETA(DisplayName = "Even", ToolTip = "Even parity. / 偶校验。"),
+	/** Mark parity. / 标记校验。 */
+	Mark  UMETA(DisplayName = "Mark", ToolTip = "Mark parity. / 标记校验。"),
+	/** Space parity. / 空格校验。 */
+	Space UMETA(DisplayName = "Space", ToolTip = "Space parity. / 空格校验。")
+};
+
+/** Serial hardware/software flow control. / 串口硬件或软件流控。 */
+UENUM(BlueprintType)
+enum class ESerialFlowControl : uint8
+{
+	None     UMETA(DisplayName = "None", ToolTip = "No flow control. / 无流控。"),
+	Software UMETA(DisplayName = "Software (XON/XOFF)", ToolTip = "Software XON/XOFF flow control. / 软件 XON/XOFF 流控。"),
+	Hardware UMETA(DisplayName = "Hardware (RTS/CTS)", ToolTip = "Hardware RTS/CTS flow control. / 硬件 RTS/CTS 流控。")
 };
 
 /**
@@ -57,6 +70,28 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSerialBytesReceivedSignature, const
 /** Fired when a serial port error occurs (including device unplugged). 串口发生错误（含设备拔出）时触发。 */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSerialErrorSignature, const FString&, ErrorMessage);
 
+/** Fired after the serial port is opened. 串口成功打开后触发。 */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSerialOpenedSignature, const FString&, PortName);
+
+/** Fired after the serial port is closed. 串口关闭后触发。 */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSerialClosedSignature, const FString&, PortName);
+
+/** Port metadata returned by serial port enumeration. 串口枚举返回的设备信息。 */
+USTRUCT(BlueprintType)
+struct SUPERTOOL_API FSerialPortInfo
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "SuperTool|Serial")
+	FString PortName;
+
+	UPROPERTY(BlueprintReadOnly, Category = "SuperTool|Serial")
+	FString Description;
+
+	UPROPERTY(BlueprintReadOnly, Category = "SuperTool|Serial")
+	FString HardwareId;
+};
+
 /**
  * Lightweight Win64 serial port (COM) actor for hardware, Arduino, PLC, and show-control integration.
  * Non-blocking, no extra threads, polled only while open, and automatically closed on EndPlay / destruction.
@@ -64,8 +99,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSerialErrorSignature, const FString
  * 非阻塞、不创建额外线程，仅在串口打开期间轮询，Actor 结束或销毁时自动释放端口。
  *
  * Usage / 用法：Open Serial Port -> On Serial Data Received / Send Serial。
+ * 继承关系：ASerialPort -> ASuperToolActor -> AActor。
+ * Inheritance: ASerialPort -> ASuperToolActor -> AActor.
  */
-UCLASS()
+UCLASS(Blueprintable, meta = (DisplayName = "SuperTool Serial Port"))
 class SUPERTOOL_API ASerialPort : public ASuperToolActor
 {
 	GENERATED_BODY()
@@ -92,6 +129,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Get Available Serial Ports"))
 	static TArray<FString> GetAvailableSerialPorts();
 
+	/** List serial ports with device description and hardware identifier. / 枚举串口并返回设备描述与硬件 ID。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Get Serial Port Details"))
+	static TArray<FSerialPortInfo> GetSerialPortDetails();
+
 	/**
 	 * Open a COM port and start event-driven receiving. Calling it again closes the previous port first.
 	 * 打开指定 COM 串口并启动事件接收；重复调用会先关闭旧端口。
@@ -114,6 +155,19 @@ public:
 		int32 DataBits = 8,
 		ESerialParity Parity = ESerialParity::None,
 		ESerialStopBits StopBits = ESerialStopBits::One
+	);
+
+	/** Open a serial port with software/hardware flow control. / 使用软件或硬件流控打开串口。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Open Serial Port Advanced"))
+	bool OpenSerialPortAdvanced(
+		const FString& PortName,
+		int32 BaudRate = 9600,
+		EUDPDataFormat DataFormat = EUDPDataFormat::UTF8,
+		ESerialFraming Framing = ESerialFraming::None,
+		int32 DataBits = 8,
+		ESerialParity Parity = ESerialParity::None,
+		ESerialStopBits StopBits = ESerialStopBits::One,
+		ESerialFlowControl FlowControl = ESerialFlowControl::None
 	);
 
 	/**
@@ -152,6 +206,62 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Flush Serial Buffers"))
 	void FlushSerialBuffers();
 
+	/** Clear only unread input bytes. / 仅清空未读取的输入字节。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Flush Serial Input"))
+	void FlushSerialInput();
+
+	/** Clear only pending output bytes. / 仅清空待发送的输出字节。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Flush Serial Output"))
+	void FlushSerialOutput();
+
+	/** Return bytes currently waiting in the input buffer. / 返回输入缓冲区当前可读取字节数。 */
+	UFUNCTION(BlueprintPure, Category = "SuperTool|Serial", meta = (DisplayName = "Get Available Serial Bytes"))
+	int32 GetAvailableSerialBytes();
+
+	/** Read raw bytes without blocking longer than the configured timeout. / 按数量读取原始字节，不超过配置的超时时间。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Read Serial Bytes"))
+	bool ReadSerialBytes(int32 Size, TArray<uint8>& OutData);
+
+	/** Read text using the selected encoding. / 按指定编码读取文本。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Read Serial String"))
+	bool ReadSerialString(int32 Size, bool bUTF8, FString& OutText);
+
+	/** Read one line terminated by a custom delimiter. / 按自定义结束符读取一行文本。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Read Serial Line"))
+	bool ReadSerialLine(int32 MaxLength, const FString& EndOfLine, bool bUTF8, FString& OutText);
+
+	/** Read all complete lines currently available. / 读取当前已完整接收的所有行。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Read Serial Lines"))
+	TArray<FString> ReadSerialLines(int32 MaxLength, const FString& EndOfLine, bool bUTF8);
+
+	/** Wait for data up to the configured timeout. Avoid calling every frame. / 按配置超时时间等待数据，避免每帧调用。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Wait For Serial Data"))
+	bool WaitForSerialData();
+
+	/** Wait for the transmission time of a number of bytes. / 等待指定字节数对应的传输时间。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Wait Serial Byte Times"))
+	void WaitSerialByteTimes(int32 Count);
+
+	/** Send a serial break signal for the given milliseconds. / 发送指定毫秒数的 Break 信号。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Send Serial Break"))
+	bool SendSerialBreak(int32 DurationMilliseconds);
+
+	/** Set the break line state. / 设置 Break 线路状态。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Set Serial Break"))
+	bool SetSerialBreak(bool bEnabled = true);
+
+	/** Set RTS line state. / 设置 RTS 线路状态。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Set Serial RTS"))
+	bool SetSerialRTS(bool bEnabled = true);
+
+	/** Set DTR line state. / 设置 DTR 线路状态。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Set Serial DTR"))
+	bool SetSerialDTR(bool bEnabled = true);
+
+	/** Query modem control line states. / 查询调制解调器控制线路状态。 */
+	UFUNCTION(BlueprintPure, Category = "SuperTool|Serial", meta = (DisplayName = "Get Serial Line States"))
+	void GetSerialLineStates(bool& bCTS, bool& bDSR, bool& bRI, bool& bCD);
+
 	/**
 	 * Whether the serial port is currently open.
 	 * 串口当前是否已打开。
@@ -172,6 +282,46 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "SuperTool|Serial", meta = (DisplayName = "Get Last Serial Error"))
 	FString GetLastSerialError() const;
+
+	/** Set/read the port name at runtime. / 运行时设置或读取串口名称。 */
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Set Serial Port Name"))
+	bool SetSerialPortName(const FString& PortName);
+
+	UFUNCTION(BlueprintPure, Category = "SuperTool|Serial", meta = (DisplayName = "Get Serial Baud Rate"))
+	int32 GetSerialBaudRate() const;
+
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Set Serial Baud Rate"))
+	bool SetSerialBaudRate(int32 BaudRate);
+
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Set Serial Data Bits"))
+	bool SetSerialDataBits(int32 DataBits);
+
+	UFUNCTION(BlueprintPure, Category = "SuperTool|Serial", meta = (DisplayName = "Get Serial Data Bits"))
+	int32 GetSerialDataBits() const;
+
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Set Serial Parity"))
+	bool SetSerialParity(ESerialParity Parity);
+
+	UFUNCTION(BlueprintPure, Category = "SuperTool|Serial", meta = (DisplayName = "Get Serial Parity"))
+	ESerialParity GetSerialParity() const;
+
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Set Serial Stop Bits"))
+	bool SetSerialStopBits(ESerialStopBits StopBits);
+
+	UFUNCTION(BlueprintPure, Category = "SuperTool|Serial", meta = (DisplayName = "Get Serial Stop Bits"))
+	ESerialStopBits GetSerialStopBits() const;
+
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Set Serial Flow Control"))
+	bool SetSerialFlowControl(ESerialFlowControl FlowControl);
+
+	UFUNCTION(BlueprintPure, Category = "SuperTool|Serial", meta = (DisplayName = "Get Serial Flow Control"))
+	ESerialFlowControl GetSerialFlowControl() const;
+
+	UFUNCTION(BlueprintCallable, Category = "SuperTool|Serial", meta = (DisplayName = "Set Serial Timeout"))
+	bool SetSerialTimeout(int32 TimeoutMilliseconds);
+
+	UFUNCTION(BlueprintPure, Category = "SuperTool|Serial", meta = (DisplayName = "Get Serial Timeout"))
+	int32 GetSerialTimeout() const;
 
 	/**
 	 * Fired when decoded data arrives (string formatted according to DataFormat and Framing).
@@ -194,6 +344,12 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "SuperTool|Serial")
 	FSerialErrorSignature OnSerialError;
 
+	UPROPERTY(BlueprintAssignable, Category = "SuperTool|Serial")
+	FSerialOpenedSignature OnSerialOpened;
+
+	UPROPERTY(BlueprintAssignable, Category = "SuperTool|Serial")
+	FSerialClosedSignature OnSerialClosed;
+
 private:
 	/** Timer callback that polls the OS receive buffer without blocking. 非阻塞轮询系统接收缓冲区的定时器回调。 */
 	void PollReceive();
@@ -206,6 +362,7 @@ private:
 
 	/** Store and broadcast error; optionally closes port on fatal hardware disconnect. 记录并广播错误，致命硬件断开时自动关闭串口。 */
 	void ReportError(const FString& InError, bool bClosePort = false);
+	bool OpenSerialPortInternal(const FString& PortName, int32 BaudRate, EUDPDataFormat DataFormat, ESerialFraming Framing, int32 DataBits, ESerialParity Parity, ESerialStopBits StopBits, ESerialFlowControl FlowControl);
 
 	/** Normalize user port input ("3", "com12", "\\.\COM12") to display name ("COM12") and Win32 device path ("\\.\COM12"). */
 	static bool NormalizePortName(const FString& Input, FString& OutDisplayName, FString& OutDevicePath);
@@ -222,6 +379,7 @@ private:
 	/** Current receive format and framing. 当前接收解码格式与拆分方式。 */
 	EUDPDataFormat ReceiveFormat = EUDPDataFormat::UTF8;
 	ESerialFraming ReceiveFraming = ESerialFraming::None;
+	ESerialFlowControl CurrentFlowControl = ESerialFlowControl::None;
 
 	/** Normalized display name of the port (e.g. "COM3"). 标准化串口名（如 "COM3"）。 */
 	FString CurrentPortName;
@@ -234,4 +392,10 @@ private:
 
 	/** Last error message. 最近一次错误信息。 */
 	FString LastError;
+
+	int32 CurrentBaudRate = 9600;
+	int32 RequestTimeoutMilliseconds = 0;
+	int32 CurrentDataBits = 8;
+	ESerialParity CurrentParity = ESerialParity::None;
+	ESerialStopBits CurrentStopBits = ESerialStopBits::One;
 };

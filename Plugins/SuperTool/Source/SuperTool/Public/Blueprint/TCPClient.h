@@ -44,8 +44,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FTCPReconnectingSignature, int32, At
  * 轻量 TCP 客户端 Actor：非阻塞、不创建额外线程，仅在连接中 / 已连接时轮询。
  *
  * Usage / 用法：Connect TCP -> On TCP Connected -> Send TCP / On TCP Data Received。
+ * 继承关系：ATCPClient -> ASuperToolActor -> AActor。
+ * Inheritance: ATCPClient -> ASuperToolActor -> AActor.
  */
-UCLASS()
+UCLASS(Blueprintable, meta = (DisplayName = "SuperTool TCP Client"))
 class SUPERTOOL_API ATCPClient : public ASuperToolActor
 {
 	GENERATED_BODY()

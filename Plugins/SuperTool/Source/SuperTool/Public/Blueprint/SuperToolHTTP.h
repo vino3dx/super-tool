@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintAsyncActionBase.h"
-#include "SuperToolResult.h"
+#include "Shared/SuperToolResult.h"
 #include "SuperToolHTTP.generated.h"
 
 class UTexture2D;
@@ -67,8 +67,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FHTTPDownloadImageSuccessSignatur
 /**
  * Async Blueprint node for sending HTTP/HTTPS requests without placing an actor in the level.
  * 异步 HTTP/HTTPS 请求蓝图节点，无需在关卡中放置 Actor，可在任意蓝图中直接调用。
+ * 继承关系：UHTTPRequestAsyncAction -> UBlueprintAsyncActionBase。
+ * Inheritance: UHTTPRequestAsyncAction -> UBlueprintAsyncActionBase.
  */
-UCLASS()
+UCLASS(meta = (DisplayName = "Send HTTP Request"))
 class SUPERTOOL_API UHTTPRequestAsyncAction : public UBlueprintAsyncActionBase
 {
 	GENERATED_BODY()
@@ -130,8 +132,10 @@ private:
 /**
  * Async Blueprint node for downloading a remote file via HTTP/HTTPS to local disk.
  * 异步 HTTP/HTTPS 文件下载蓝图节点，将远程文件下载并保存到本地磁盘。
+ * 继承关系：UHTTPDownloadFileAsyncAction -> UBlueprintAsyncActionBase。
+ * Inheritance: UHTTPDownloadFileAsyncAction -> UBlueprintAsyncActionBase.
  */
-UCLASS()
+UCLASS(meta = (DisplayName = "Download File HTTP"))
 class SUPERTOOL_API UHTTPDownloadFileAsyncAction : public UBlueprintAsyncActionBase
 {
 	GENERATED_BODY()
@@ -194,8 +198,10 @@ private:
 /**
  * Async Blueprint node for downloading a remote image via HTTP/HTTPS and decoding it into a Texture2D off the game thread.
  * 异步 HTTP/HTTPS 图片下载蓝图节点：下载网络图片并在后台线程解码，返回可直接用于 UI/材质的 Texture2D。
+ * 继承关系：UHTTPDownloadImageAsyncAction -> UBlueprintAsyncActionBase。
+ * Inheritance: UHTTPDownloadImageAsyncAction -> UBlueprintAsyncActionBase.
  */
-UCLASS()
+UCLASS(meta = (DisplayName = "Download Image As Texture"))
 class SUPERTOOL_API UHTTPDownloadImageAsyncAction : public UBlueprintAsyncActionBase
 {
 	GENERATED_BODY()

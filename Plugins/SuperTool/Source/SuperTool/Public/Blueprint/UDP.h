@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Core/SuperToolCoreTypes.h"
 #include "SuperToolActor.h"
 #include "Sockets.h"
 #include "UDP.generated.h"
@@ -21,6 +22,13 @@ enum class EUDPDataFormat : uint8
 	/** Hex text, e.g. '01 0A FF' or '010AFF'. / 十六进制文本，例如 '01 0A FF' 或 '010AFF'。 */
 	HEX   UMETA(DisplayName = "Hex String")
 };
+
+// Keep the legacy Blueprint enum numerically compatible with the shared Core
+// contract so adapters can convert without changing existing nodes.
+static_assert(static_cast<uint8>(EUDPDataFormat::UTF8) == static_cast<uint8>(ESuperToolDataFormat::UTF8), "EUDPDataFormat/ESuperToolDataFormat mismatch");
+static_assert(static_cast<uint8>(EUDPDataFormat::ANSI) == static_cast<uint8>(ESuperToolDataFormat::ANSI), "EUDPDataFormat/ESuperToolDataFormat mismatch");
+static_assert(static_cast<uint8>(EUDPDataFormat::ASCII) == static_cast<uint8>(ESuperToolDataFormat::ASCII), "EUDPDataFormat/ESuperToolDataFormat mismatch");
+static_assert(static_cast<uint8>(EUDPDataFormat::HEX) == static_cast<uint8>(ESuperToolDataFormat::HEX), "EUDPDataFormat/ESuperToolDataFormat mismatch");
 
 /**
  * Result of a UDP receive attempt.
@@ -52,8 +60,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUDPErrorSignature, const FString&, 
 /**
  * UDP communication actor with polling and event-driven receive modes.
  * UDP 通信 Actor，支持轮询与事件两种接收模式。
+ * 继承关系：AUDP -> ASuperToolActor -> AActor。
+ * Inheritance: AUDP -> ASuperToolActor -> AActor.
  */
-UCLASS()
+UCLASS(Blueprintable, meta = (DisplayName = "SuperTool UDP"))
 class SUPERTOOL_API AUDP : public ASuperToolActor
 {
 	GENERATED_BODY()

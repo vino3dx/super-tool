@@ -1,4 +1,5 @@
 ﻿#include "ConfigLibrary.h"
+#include "Core/SuperToolPath.h"
 #include "SuperToolCompat.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
@@ -45,25 +46,7 @@ FString UConfigLibrary::GetConfigPath(const FString& FileName)
 		Trimmed = TEXT("Config.ini");
 	}
 
-	FString FullPath;
-	if (!FPaths::IsRelative(Trimmed))
-	{
-		FullPath = Trimmed;
-	}
-	else
-	{
-#if WITH_EDITOR
-		// 编辑器模式：项目目录
-		const FString BaseDir = FPaths::ProjectDir();
-#else
-		// 打包模式：exe目录
-		const FString BaseDir = FPaths::LaunchDir();
-#endif
-		FullPath = FPaths::Combine(BaseDir, Trimmed);
-	}
-
-	FPaths::NormalizeFilename(FullPath);
-	return FullPath;
+	return SuperToolPath::ResolveRuntimePath(Trimmed);
 }
 
 FString UConfigLibrary::ReadConfig(const FString& FileName, const FString& Section, const FString& Key, const FString& DefaultValue)

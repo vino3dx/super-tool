@@ -21,6 +21,10 @@ Super Tool 是一款面向虚幻引擎开发者的实用工具插件。它把四
 - `Plugins/SuperTool` —— 插件本体，可复制到任意 UE 5.1 项目使用；
 - `SuperToolDev.uproject` —— 开发工程，用于编译插件、运行测试关卡和演示蓝图。
 
+插件的分层结构、兼容性策略和未来 Verse 适配约定见：[ARCHITECTURE.zh-CN.md](ARCHITECTURE.zh-CN.md)。
+
+当前插件由两个 Runtime 模块组成：`SuperToolCore` 提供语言无关的公共契约，`SuperTool` 提供完整的蓝图节点与 Actor 适配层。
+
 ---
 
 ## 2. 功能总览
@@ -152,6 +156,36 @@ HTTP 请求、HTTP 文件/图片下载、外部图片异步加载和异步执行
 | `Get Unix Timestamp (Seconds)` / `(Milliseconds)` / `Get Formatted Local Time` | 获取 UTC Unix 时间戳（秒/毫秒）及自定义格式本地时间 |
 | `Get Machine Name` / `Get Project Or Launch Directory` | 获取本机主机名与统一运行时基准目录 |
 | `Base64 Encode` / `Base64 Decode` | UTF-8 文本与 Base64 双向编解码 |
+
+### 2.8 串口通信
+
+`ASerialPort` 是基于 Win32 串口 API 的 Blueprint Actor，继承关系为 `ASerialPort -> ASuperToolActor -> AActor`。
+
+除了原有的打开、关闭、收发数据和事件接收外，现在还支持：
+
+- COM 端口枚举及设备描述、硬件 ID 查询；
+- 波特率、数据位、停止位、None/Odd/Even/Mark/Space 校验；
+- 无流控、软件 XON/XOFF、硬件 RTS/CTS 流控；
+- 超时设置与查询；
+- 原始字节、字符串、单行、多行读取；
+- 输入/输出缓冲区分别清空或同时清空；
+- Break、RTS、DTR 控制；
+- CTS、DSR、RI、CD 线路状态查询；
+- 打开、关闭、数据接收和错误事件。
+
+`Open Serial Port` 保持原有参数和行为；需要流控时使用 `Open Serial Port Advanced`。
+
+### 2.9 蓝图类层级与节点识别
+
+SuperTool 的蓝图类会在编辑器中显示明确的工具名称，便于从“新建蓝图类 → 所有类”或右键节点搜索中识别：
+
+| SuperTool 类 | 继承自 | 创建方式 |
+|---|---|---|
+| `AUDP` / `ATCPClient` / `AWebSocketClient` / `ASerialPort` / `AFileWatcher` | `ASuperToolActor` → `AActor` | 新建蓝图类、放置到关卡或 Spawn Actor |
+| `UFileTool` / `UJsonTool` / `UCSVTool` / `UQRCodeTool` / `UWindowTool` / `UConfigLibrary` / `USystemTool` | `UBlueprintFunctionLibrary` | 在任意蓝图中直接搜索函数节点 |
+| `UHTTPRequestAsyncAction` / `UHTTPDownloadFileAsyncAction` / `UHTTPDownloadImageAsyncAction` / `ULoadTextureFromFileAsyncAction` / `UExecuteCommandAsyncAction` | `UBlueprintAsyncActionBase` | 在任意蓝图中搜索异步节点 |
+
+所有公开类和节点的说明均采用“中文在上、英文在下”的悬停提示格式，不依赖 UE 本地化资源。
 
 ---
 

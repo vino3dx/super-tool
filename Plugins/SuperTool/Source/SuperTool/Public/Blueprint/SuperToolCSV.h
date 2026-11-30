@@ -21,8 +21,10 @@ struct SUPERTOOL_API FSuperToolCSVRow
 /**
  * RFC 4180 compliant external CSV reading, writing, and appending library for Blueprints.
  * 符合 RFC 4180 标准的外部 CSV 表格读写蓝图函数库（支持引号包裹、单元格内逗号与换行转义，打包后可用）。
+ * 继承关系：UCSVTool -> UBlueprintFunctionLibrary。
+ * Inheritance: UCSVTool -> UBlueprintFunctionLibrary.
  */
-UCLASS()
+UCLASS(meta = (DisplayName = "SuperTool CSV Tool"))
 class SUPERTOOL_API UCSVTool : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()

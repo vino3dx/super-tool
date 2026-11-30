@@ -4,7 +4,7 @@
 #include "TimerManager.h"
 #include "Modules/ModuleManager.h"
 #include "IWebSocket.h"
-#include "SuperToolDataFormat.h"
+#include "Core/SuperToolDataFormat.h"
 
 #if WITH_WEBSOCKETS
 #include "WebSocketsModule.h"

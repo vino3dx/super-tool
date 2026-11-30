@@ -42,8 +42,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWebSocketReconnectingSignature, int
  *
  * Usage / 用法：Spawn or place the actor -> Connect WebSocket -> Send WebSocket Text.
  * 放置或生成 Actor -> Connect WebSocket -> Send WebSocket Text；Actor 销毁或关卡结束时自动断开。
+ * 继承关系：AWebSocketClient -> ASuperToolActor -> AActor。
+ * Inheritance: AWebSocketClient -> ASuperToolActor -> AActor.
  */
-UCLASS()
+UCLASS(Blueprintable, meta = (DisplayName = "SuperTool WebSocket Client"))
 class SUPERTOOL_API AWebSocketClient : public ASuperToolActor
 {
 	GENERATED_BODY()

@@ -1,12 +1,14 @@
 #include "SerialPort.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
-#include "SuperToolDataFormat.h"
+#include "Core/SuperToolDataFormat.h"
 #include "SuperToolCompat.h"
 
 #if PLATFORM_WINDOWS
 #include "Windows/AllowWindowsPlatformTypes.h"
 #include <Windows.h>
+#include <SetupAPI.h>
+#include <devguid.h>
 #include "Windows/HideWindowsPlatformTypes.h"
 #endif
 
@@ -73,6 +75,50 @@ static bool IsFatalDisconnectError(DWORD ErrorCode)
 	default:
 		return false;
 	}
+}
+
+static bool ApplySerialConfig(HANDLE Handle, int32 BaudRate, int32 DataBits, ESerialParity Parity, ESerialStopBits StopBits, ESerialFlowControl FlowControl)
+{
+	if (!Handle || BaudRate <= 0 || DataBits < 5 || DataBits > 8)
+	{
+		return false;
+	}
+
+	DCB Dcb = {};
+	Dcb.DCBlength = sizeof(DCB);
+	if (!GetCommState(Handle, &Dcb))
+	{
+		return false;
+	}
+	Dcb.BaudRate = static_cast<DWORD>(BaudRate);
+	Dcb.ByteSize = static_cast<BYTE>(DataBits);
+	Dcb.fBinary = TRUE;
+	Dcb.fParity = (Parity != ESerialParity::None) ? TRUE : FALSE;
+	Dcb.fOutxDsrFlow = FALSE;
+	Dcb.fDsrSensitivity = FALSE;
+	Dcb.fDtrControl = DTR_CONTROL_ENABLE;
+	Dcb.fOutxCtsFlow = (FlowControl == ESerialFlowControl::Hardware) ? TRUE : FALSE;
+	Dcb.fRtsControl = (FlowControl == ESerialFlowControl::Hardware) ? RTS_CONTROL_HANDSHAKE : RTS_CONTROL_ENABLE;
+	Dcb.fInX = (FlowControl == ESerialFlowControl::Software) ? TRUE : FALSE;
+	Dcb.fOutX = (FlowControl == ESerialFlowControl::Software) ? TRUE : FALSE;
+	Dcb.XonChar = 0x11;
+	Dcb.XoffChar = 0x13;
+
+	switch (Parity)
+	{
+	case ESerialParity::Odd: Dcb.Parity = ODDPARITY; break;
+	case ESerialParity::Even: Dcb.Parity = EVENPARITY; break;
+	case ESerialParity::Mark: Dcb.Parity = MARKPARITY; break;
+	case ESerialParity::Space: Dcb.Parity = SPACEPARITY; break;
+	default: Dcb.Parity = NOPARITY; break;
+	}
+	switch (StopBits)
+	{
+	case ESerialStopBits::OnePointFive: Dcb.StopBits = ONE5STOPBITS; break;
+	case ESerialStopBits::Two: Dcb.StopBits = TWOSTOPBITS; break;
+	default: Dcb.StopBits = ONESTOPBIT; break;
+	}
+	return SetCommState(Handle, &Dcb) != 0;
 }
 #endif
 
@@ -184,6 +230,76 @@ TArray<FString> ASerialPort::GetAvailableSerialPorts()
 	return Ports;
 }
 
+TArray<FSerialPortInfo> ASerialPort::GetSerialPortDetails()
+{
+	TArray<FSerialPortInfo> Result;
+
+#if PLATFORM_WINDOWS
+	const TArray<FString> PortNames = GetAvailableSerialPorts();
+	for (const FString& PortName : PortNames)
+	{
+		FSerialPortInfo Info;
+		Info.PortName = PortName;
+		Result.Add(MoveTemp(Info));
+	}
+
+	HDEVINFO DeviceInfoSet = SetupDiGetClassDevsW(&GUID_DEVCLASS_PORTS, nullptr, nullptr, DIGCF_PRESENT);
+	if (DeviceInfoSet != INVALID_HANDLE_VALUE)
+	{
+		for (DWORD Index = 0; ; ++Index)
+		{
+			SP_DEVINFO_DATA DeviceInfo;
+			FMemory::Memzero(DeviceInfo);
+			DeviceInfo.cbSize = sizeof(DeviceInfo);
+			if (!SetupDiEnumDeviceInfo(DeviceInfoSet, Index, &DeviceInfo))
+			{
+				break;
+			}
+
+			WCHAR FriendlyName[512] = {};
+			WCHAR HardwareId[512] = {};
+			SetupDiGetDeviceRegistryPropertyW(DeviceInfoSet, &DeviceInfo, SPDRP_FRIENDLYNAME, nullptr,
+				reinterpret_cast<PBYTE>(FriendlyName), sizeof(FriendlyName), nullptr);
+			SetupDiGetDeviceRegistryPropertyW(DeviceInfoSet, &DeviceInfo, SPDRP_HARDWAREID, nullptr,
+				reinterpret_cast<PBYTE>(HardwareId), sizeof(HardwareId), nullptr);
+
+			FString Friendly(FriendlyName);
+			FString Hardware(HardwareId);
+			int32 ComStart = INDEX_NONE;
+			for (int32 CharIndex = 0; CharIndex + 3 < Friendly.Len(); ++CharIndex)
+			{
+				if (Friendly.Mid(CharIndex, 3).Equals(TEXT("COM"), ESearchCase::IgnoreCase))
+				{
+					ComStart = CharIndex;
+					break;
+				}
+			}
+			if (ComStart == INDEX_NONE)
+			{
+				continue;
+			}
+
+			const int32 CloseParen = Friendly.Find(TEXT(")"), ESearchCase::CaseSensitive, ESearchDir::FromStart, ComStart);
+			const FString PortName = (CloseParen != INDEX_NONE)
+				? Friendly.Mid(ComStart, CloseParen - ComStart)
+				: Friendly.Mid(ComStart);
+			for (FSerialPortInfo& Info : Result)
+			{
+				if (Info.PortName.Equals(PortName, ESearchCase::IgnoreCase))
+				{
+					Info.Description = Friendly;
+					Info.HardwareId = Hardware;
+					break;
+				}
+			}
+		}
+		SetupDiDestroyDeviceInfoList(DeviceInfoSet);
+	}
+#endif
+
+	return Result;
+}
+
 bool ASerialPort::NormalizePortName(const FString& Input, FString& OutDisplayName, FString& OutDevicePath)
 {
 	FString Trimmed = Input.TrimStartAndEnd();
@@ -242,6 +358,33 @@ bool ASerialPort::OpenSerialPort(
 	int32 DataBits,
 	ESerialParity Parity,
 	ESerialStopBits StopBits)
+
+{
+	return OpenSerialPortInternal(PortName, BaudRate, DataFormat, Framing, DataBits, Parity, StopBits, ESerialFlowControl::None);
+}
+
+bool ASerialPort::OpenSerialPortAdvanced(
+	const FString& PortName,
+	int32 BaudRate,
+	EUDPDataFormat DataFormat,
+	ESerialFraming Framing,
+	int32 DataBits,
+	ESerialParity Parity,
+	ESerialStopBits StopBits,
+	ESerialFlowControl FlowControl)
+{
+	return OpenSerialPortInternal(PortName, BaudRate, DataFormat, Framing, DataBits, Parity, StopBits, FlowControl);
+}
+
+bool ASerialPort::OpenSerialPortInternal(
+	const FString& PortName,
+	int32 BaudRate,
+	EUDPDataFormat DataFormat,
+	ESerialFraming Framing,
+	int32 DataBits,
+	ESerialParity Parity,
+	ESerialStopBits StopBits,
+	ESerialFlowControl FlowControl)
 {
 	// 重复打开时先关闭旧端口
 	ReleasePort();
@@ -320,6 +463,8 @@ bool ASerialPort::OpenSerialPort(
 	{
 	case ESerialParity::Odd:  Dcb.Parity = ODDPARITY;  break;
 	case ESerialParity::Even: Dcb.Parity = EVENPARITY; break;
+	case ESerialParity::Mark: Dcb.Parity = MARKPARITY; break;
+	case ESerialParity::Space: Dcb.Parity = SPACEPARITY; break;
 	case ESerialParity::None:
 	default:                  Dcb.Parity = NOPARITY;   break;
 	}
@@ -331,6 +476,13 @@ bool ASerialPort::OpenSerialPort(
 	case ESerialStopBits::One:
 	default:                            Dcb.StopBits = ONESTOPBIT;   break;
 	}
+
+	Dcb.fOutxCtsFlow = (FlowControl == ESerialFlowControl::Hardware) ? TRUE : FALSE;
+	Dcb.fRtsControl = (FlowControl == ESerialFlowControl::Hardware) ? RTS_CONTROL_HANDSHAKE : RTS_CONTROL_ENABLE;
+	Dcb.fInX = (FlowControl == ESerialFlowControl::Software) ? TRUE : FALSE;
+	Dcb.fOutX = (FlowControl == ESerialFlowControl::Software) ? TRUE : FALSE;
+	Dcb.XonChar = 0x11;
+	Dcb.XoffChar = 0x13;
 
 	if (!SetCommState(Handle, &Dcb))
 	{
@@ -346,9 +498,9 @@ bool ASerialPort::OpenSerialPort(
 	COMMTIMEOUTS Timeouts = {};
 	Timeouts.ReadIntervalTimeout = MAXDWORD;
 	Timeouts.ReadTotalTimeoutMultiplier = 0;
-	Timeouts.ReadTotalTimeoutConstant = 0;
+	Timeouts.ReadTotalTimeoutConstant = static_cast<DWORD>(RequestTimeoutMilliseconds);
 	Timeouts.WriteTotalTimeoutMultiplier = 1;
-	Timeouts.WriteTotalTimeoutConstant = 50;
+	Timeouts.WriteTotalTimeoutConstant = static_cast<DWORD>(FMath::Max(50, RequestTimeoutMilliseconds));
 
 	if (!SetCommTimeouts(Handle, &Timeouts))
 	{
@@ -365,12 +517,18 @@ bool ASerialPort::OpenSerialPort(
 	CurrentPortName = DisplayName;
 	ReceiveFormat = DataFormat;
 	ReceiveFraming = Framing;
+	CurrentFlowControl = FlowControl;
+	CurrentBaudRate = BaudRate;
+	CurrentDataBits = DataBits;
+	CurrentParity = Parity;
+	CurrentStopBits = StopBits;
 	ReadBuffer.SetNumUninitialized(SerialReadChunkSize);
 	LineBuffer.Reset();
 	bIsOpen = true;
 	LastError.Empty();
 
 	World->GetTimerManager().SetTimer(PollTimer, this, &ASerialPort::PollReceive, SerialPollInterval, true);
+	OnSerialOpened.Broadcast(CurrentPortName);
 	return true;
 #else
 	ReportError(TEXT("当前平台不支持 Win64 串口通信 / Serial port is only supported on Win64."));
@@ -394,6 +552,231 @@ void ASerialPort::FlushSerialBuffers()
 	LineBuffer.Reset();
 }
 
+void ASerialPort::FlushSerialInput()
+{
+#if PLATFORM_WINDOWS
+	if (SerialHandle && bIsOpen)
+	{
+		PurgeComm(static_cast<HANDLE>(SerialHandle), PURGE_RXCLEAR | PURGE_RXABORT);
+	}
+#endif
+	LineBuffer.Reset();
+}
+
+void ASerialPort::FlushSerialOutput()
+{
+#if PLATFORM_WINDOWS
+	if (SerialHandle && bIsOpen)
+	{
+		PurgeComm(static_cast<HANDLE>(SerialHandle), PURGE_TXCLEAR | PURGE_TXABORT);
+	}
+#endif
+}
+
+int32 ASerialPort::GetAvailableSerialBytes()
+{
+#if PLATFORM_WINDOWS
+	if (SerialHandle && bIsOpen)
+	{
+		DWORD Errors = 0;
+		COMSTAT Status = {};
+		if (ClearCommError(static_cast<HANDLE>(SerialHandle), &Errors, &Status))
+		{
+			return static_cast<int32>(FMath::Min<DWORD>(Status.cbInQue, MAX_int32));
+		}
+	}
+#endif
+	return 0;
+}
+
+bool ASerialPort::ReadSerialBytes(int32 Size, TArray<uint8>& OutData)
+{
+	OutData.Reset();
+	if (Size <= 0 || !IsSerialPortOpen())
+	{
+		return false;
+	}
+
+#if PLATFORM_WINDOWS
+	OutData.SetNumUninitialized(Size);
+	DWORD BytesRead = 0;
+	if (ReadFile(static_cast<HANDLE>(SerialHandle), OutData.GetData(), static_cast<DWORD>(Size), &BytesRead, nullptr))
+	{
+		OutData.SetNum(static_cast<int32>(BytesRead), true);
+		return BytesRead > 0;
+	}
+	OutData.Reset();
+	ReportError(TEXT("读取串口字节失败 / Failed to read serial bytes."));
+#endif
+	return false;
+}
+
+bool ASerialPort::ReadSerialString(int32 Size, bool bUTF8, FString& OutText)
+{
+	TArray<uint8> Bytes;
+	if (!ReadSerialBytes(Size, Bytes))
+	{
+		OutText.Empty();
+		return false;
+	}
+	OutText = SuperToolDataFormat::BytesToString(Bytes.GetData(), Bytes.Num(), bUTF8 ? EUDPDataFormat::UTF8 : EUDPDataFormat::ANSI);
+	return true;
+}
+
+bool ASerialPort::ReadSerialLine(int32 MaxLength, const FString& EndOfLine, bool bUTF8, FString& OutText)
+{
+	OutText.Empty();
+	if (MaxLength <= 0 || EndOfLine.IsEmpty() || !IsSerialPortOpen())
+	{
+		return false;
+	}
+
+	FTCHARToUTF8 Delimiter(*EndOfLine);
+	TArray<uint8> Accumulated;
+	const double Deadline = (RequestTimeoutMilliseconds > 0)
+		? FPlatformTime::Seconds() + static_cast<double>(RequestTimeoutMilliseconds) / 1000.0
+		: FPlatformTime::Seconds();
+	while (Accumulated.Num() < MaxLength)
+	{
+		TArray<uint8> Chunk;
+		if (ReadSerialBytes(1, Chunk))
+		{
+			Accumulated.Append(Chunk);
+			if (Accumulated.Num() >= Delimiter.Length()
+				&& FMemory::Memcmp(Accumulated.GetData() + Accumulated.Num() - Delimiter.Length(), Delimiter.Get(), Delimiter.Length()) == 0)
+			{
+				Accumulated.SetNum(Accumulated.Num() - Delimiter.Length());
+				OutText = SuperToolDataFormat::BytesToString(Accumulated.GetData(), Accumulated.Num(), bUTF8 ? EUDPDataFormat::UTF8 : EUDPDataFormat::ANSI);
+				return true;
+			}
+		}
+		else if (RequestTimeoutMilliseconds <= 0 || FPlatformTime::Seconds() >= Deadline)
+		{
+			break;
+		}
+		else
+		{
+			FPlatformProcess::Sleep(0.001f);
+		}
+	}
+	return false;
+}
+
+TArray<FString> ASerialPort::ReadSerialLines(int32 MaxLength, const FString& EndOfLine, bool bUTF8)
+{
+	TArray<FString> Lines;
+	FString Line;
+	while (ReadSerialLine(MaxLength, EndOfLine, bUTF8, Line))
+	{
+		Lines.Add(Line);
+		Line.Empty();
+		if (GetAvailableSerialBytes() <= 0)
+		{
+			break;
+		}
+	}
+	return Lines;
+}
+
+bool ASerialPort::WaitForSerialData()
+{
+	if (!IsSerialPortOpen())
+	{
+		return false;
+	}
+	const double Deadline = (RequestTimeoutMilliseconds > 0)
+		? FPlatformTime::Seconds() + static_cast<double>(RequestTimeoutMilliseconds) / 1000.0
+		: FPlatformTime::Seconds();
+	while (GetAvailableSerialBytes() <= 0)
+	{
+		if (RequestTimeoutMilliseconds <= 0 || FPlatformTime::Seconds() >= Deadline)
+		{
+			return false;
+		}
+		FPlatformProcess::Sleep(0.001f);
+	}
+	return true;
+}
+
+void ASerialPort::WaitSerialByteTimes(int32 Count)
+{
+	if (Count <= 0)
+	{
+		return;
+	}
+	const int32 Baud = FMath::Max(1, CurrentBaudRate);
+	const double Seconds = (static_cast<double>(Count) * 10.0) / static_cast<double>(Baud);
+	FPlatformProcess::Sleep(static_cast<float>(Seconds));
+}
+
+bool ASerialPort::SendSerialBreak(int32 DurationMilliseconds)
+{
+#if PLATFORM_WINDOWS
+	if (!SerialHandle || !bIsOpen)
+	{
+		return false;
+	}
+	if (!SetCommBreak(static_cast<HANDLE>(SerialHandle)))
+	{
+		return false;
+	}
+	FPlatformProcess::Sleep(FMath::Max(0.0f, static_cast<float>(DurationMilliseconds) / 1000.0f));
+	return ClearCommBreak(static_cast<HANDLE>(SerialHandle)) != 0;
+#else
+	return false;
+#endif
+}
+
+bool ASerialPort::SetSerialBreak(bool bEnabled)
+{
+#if PLATFORM_WINDOWS
+	if (!SerialHandle || !bIsOpen)
+	{
+		return false;
+	}
+	return bEnabled ? SetCommBreak(static_cast<HANDLE>(SerialHandle)) != 0 : ClearCommBreak(static_cast<HANDLE>(SerialHandle)) != 0;
+#else
+	return false;
+#endif
+}
+
+bool ASerialPort::SetSerialRTS(bool bEnabled)
+{
+#if PLATFORM_WINDOWS
+	return SerialHandle && bIsOpen && EscapeCommFunction(static_cast<HANDLE>(SerialHandle), bEnabled ? SETRTS : CLRRTS) != 0;
+#else
+	return false;
+#endif
+}
+
+bool ASerialPort::SetSerialDTR(bool bEnabled)
+{
+#if PLATFORM_WINDOWS
+	return SerialHandle && bIsOpen && EscapeCommFunction(static_cast<HANDLE>(SerialHandle), bEnabled ? SETDTR : CLRDTR) != 0;
+#else
+	return false;
+#endif
+}
+
+void ASerialPort::GetSerialLineStates(bool& bCTS, bool& bDSR, bool& bRI, bool& bCD)
+{
+	bCTS = bDSR = bRI = bCD = false;
+#if PLATFORM_WINDOWS
+	if (!SerialHandle || !bIsOpen)
+	{
+		return;
+	}
+	DWORD Status = 0;
+	if (GetCommModemStatus(static_cast<HANDLE>(SerialHandle), &Status))
+	{
+		bCTS = (Status & MS_CTS_ON) != 0;
+		bDSR = (Status & MS_DSR_ON) != 0;
+		bRI = (Status & MS_RING_ON) != 0;
+		bCD = (Status & MS_RLSD_ON) != 0;
+	}
+#endif
+}
+
 bool ASerialPort::IsSerialPortOpen() const
 {
 	return bIsOpen && SerialHandle != nullptr;
@@ -407,6 +790,143 @@ FString ASerialPort::GetPortName() const
 FString ASerialPort::GetLastSerialError() const
 {
 	return LastError;
+}
+
+bool ASerialPort::SetSerialPortName(const FString& PortName)
+{
+#if PLATFORM_WINDOWS
+	FString DisplayName;
+	FString DevicePath;
+	if (!NormalizePortName(PortName, DisplayName, DevicePath))
+	{
+		ReportError(FString::Printf(TEXT("无效的串口名称：%s / Invalid serial port name: %s"), *PortName, *PortName));
+		return false;
+	}
+	CurrentPortName = DisplayName;
+	return true;
+#else
+	return false;
+#endif
+}
+
+int32 ASerialPort::GetSerialBaudRate() const
+{
+	return CurrentBaudRate;
+}
+
+bool ASerialPort::SetSerialBaudRate(int32 BaudRate)
+{
+	if (BaudRate <= 0)
+	{
+		return false;
+	}
+#if PLATFORM_WINDOWS
+	if (SerialHandle && bIsOpen && !ApplySerialConfig(static_cast<HANDLE>(SerialHandle), BaudRate, CurrentDataBits, CurrentParity, CurrentStopBits, CurrentFlowControl))
+	{
+		return false;
+	}
+#endif
+	CurrentBaudRate = BaudRate;
+	return true;
+}
+
+bool ASerialPort::SetSerialDataBits(int32 DataBits)
+{
+	if (DataBits < 5 || DataBits > 8)
+	{
+		return false;
+	}
+#if PLATFORM_WINDOWS
+	if (SerialHandle && bIsOpen && !ApplySerialConfig(static_cast<HANDLE>(SerialHandle), CurrentBaudRate, DataBits, CurrentParity, CurrentStopBits, CurrentFlowControl))
+	{
+		return false;
+	}
+#endif
+	CurrentDataBits = DataBits;
+	return true;
+}
+
+int32 ASerialPort::GetSerialDataBits() const
+{
+	return CurrentDataBits;
+}
+
+bool ASerialPort::SetSerialParity(ESerialParity Parity)
+{
+#if PLATFORM_WINDOWS
+	if (SerialHandle && bIsOpen && !ApplySerialConfig(static_cast<HANDLE>(SerialHandle), CurrentBaudRate, CurrentDataBits, Parity, CurrentStopBits, CurrentFlowControl))
+	{
+		return false;
+	}
+#endif
+	CurrentParity = Parity;
+	return true;
+}
+
+ESerialParity ASerialPort::GetSerialParity() const
+{
+	return CurrentParity;
+}
+
+bool ASerialPort::SetSerialStopBits(ESerialStopBits StopBits)
+{
+#if PLATFORM_WINDOWS
+	if (SerialHandle && bIsOpen && !ApplySerialConfig(static_cast<HANDLE>(SerialHandle), CurrentBaudRate, CurrentDataBits, CurrentParity, StopBits, CurrentFlowControl))
+	{
+		return false;
+	}
+#endif
+	CurrentStopBits = StopBits;
+	return true;
+}
+
+ESerialStopBits ASerialPort::GetSerialStopBits() const
+{
+	return CurrentStopBits;
+}
+
+bool ASerialPort::SetSerialFlowControl(ESerialFlowControl FlowControl)
+{
+#if PLATFORM_WINDOWS
+	if (SerialHandle && bIsOpen && !ApplySerialConfig(static_cast<HANDLE>(SerialHandle), CurrentBaudRate, CurrentDataBits, CurrentParity, CurrentStopBits, FlowControl))
+	{
+		return false;
+	}
+#endif
+	CurrentFlowControl = FlowControl;
+	return true;
+}
+
+ESerialFlowControl ASerialPort::GetSerialFlowControl() const
+{
+	return CurrentFlowControl;
+}
+
+bool ASerialPort::SetSerialTimeout(int32 TimeoutMilliseconds)
+{
+	if (TimeoutMilliseconds < 0)
+	{
+		return false;
+	}
+	RequestTimeoutMilliseconds = TimeoutMilliseconds;
+#if PLATFORM_WINDOWS
+	if (SerialHandle && bIsOpen)
+	{
+		COMMTIMEOUTS Timeouts = {};
+		Timeouts.ReadIntervalTimeout = MAXDWORD;
+		Timeouts.ReadTotalTimeoutMultiplier = 0;
+		Timeouts.ReadTotalTimeoutConstant = static_cast<DWORD>(TimeoutMilliseconds);
+		Timeouts.WriteTotalTimeoutMultiplier = 1;
+		Timeouts.WriteTotalTimeoutConstant = static_cast<DWORD>(TimeoutMilliseconds);
+		return SetCommTimeouts(static_cast<HANDLE>(SerialHandle), &Timeouts) != 0;
+	}
+#endif
+	return true;
+}
+
+int32 ASerialPort::GetSerialTimeout() const
+{
+	return RequestTimeoutMilliseconds;
 }
 
 /* ================= 发送 ================= */
@@ -656,7 +1176,12 @@ void ASerialPort::ReleasePort()
 
 	ReadBuffer.Empty();
 	LineBuffer.Empty();
+	const FString ClosedPortName = CurrentPortName;
 	bIsOpen = false;
+	if (!ClosedPortName.IsEmpty())
+	{
+		OnSerialClosed.Broadcast(ClosedPortName);
+	}
 }
 
 void ASerialPort::ReportError(const FString& InError, bool bClosePort)

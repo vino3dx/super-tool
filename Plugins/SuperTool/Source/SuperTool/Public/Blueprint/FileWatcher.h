@@ -33,8 +33,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFileWatchErrorSignature, const FStr
  * Uses non-blocking timer snapshots without locking the watched folder or spawning extra threads.
  * 轻量级外部目录监听 Actor，适用于展厅图片、配置与数据文件的运行时热更新。
  * 采用非阻塞定时快照对比，不锁定被监听文件夹、不创建额外线程，Actor 结束时自动停止。
+ * 继承关系：AFileWatcher -> ASuperToolActor -> AActor。
+ * Inheritance: AFileWatcher -> ASuperToolActor -> AActor.
  */
-UCLASS()
+UCLASS(Blueprintable, meta = (DisplayName = "SuperTool File Watcher"))
 class SUPERTOOL_API AFileWatcher : public ASuperToolActor
 {
 	GENERATED_BODY()

@@ -1,4 +1,5 @@
 #include "FileWatcher.h"
+#include "Core/SuperToolPath.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "HAL/FileManager.h"
@@ -14,18 +15,7 @@ namespace
 			return FString();
 		}
 
-		if (FPaths::IsRelative(Trimmed))
-		{
-#if WITH_EDITOR
-			const FString BaseDir = FPaths::ProjectDir();
-#else
-			const FString BaseDir = FPaths::LaunchDir();
-#endif
-			Trimmed = FPaths::Combine(BaseDir, Trimmed);
-		}
-
-		FPaths::NormalizeDirectoryName(Trimmed);
-		return FPaths::ConvertRelativePathToFull(Trimmed);
+		return SuperToolPath::ResolveRuntimeDirectory(Trimmed);
 	}
 }
 

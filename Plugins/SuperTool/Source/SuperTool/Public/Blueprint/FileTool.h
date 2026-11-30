@@ -4,7 +4,7 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "Kismet/BlueprintAsyncActionBase.h"
 #include "Engine/Texture2D.h"
-#include "SuperToolResult.h"
+#include "Shared/SuperToolResult.h"
 #include "FileTool.generated.h"
 
 class UTextureRenderTarget2D;
@@ -49,7 +49,13 @@ public:
 /**
  * 文件读取工具库
  */
-UCLASS()
+/**
+ * Runtime external file, image, texture, and audio utility library.
+ * 运行时外部文件、图片、纹理与音频工具库。
+ * 继承关系：UFileTool -> UBlueprintFunctionLibrary。
+ * Inheritance: UFileTool -> UBlueprintFunctionLibrary.
+ */
+UCLASS(meta = (DisplayName = "SuperTool File Tool"))
 class SUPERTOOL_API UFileTool : public UBlueprintFunctionLibrary
 {
     GENERATED_BODY()
@@ -273,8 +279,10 @@ public:
 /**
  * Async Blueprint node that reads and decodes an external image file on a background thread without blocking the game thread.
  * 异步外部图片加载蓝图节点：在后台线程完成读盘与解码，再于游戏线程创建 Texture2D，避免加载大图时卡顿。
+ * 继承关系：ULoadTextureFromFileAsyncAction -> UBlueprintAsyncActionBase。
+ * Inheritance: ULoadTextureFromFileAsyncAction -> UBlueprintAsyncActionBase.
  */
-UCLASS()
+UCLASS(meta = (DisplayName = "Load Texture From File Async"))
 class SUPERTOOL_API ULoadTextureFromFileAsyncAction : public UBlueprintAsyncActionBase
 {
     GENERATED_BODY()

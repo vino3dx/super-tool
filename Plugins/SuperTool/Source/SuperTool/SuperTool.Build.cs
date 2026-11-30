@@ -7,10 +7,16 @@ public class SuperTool : ModuleRules
         // PCH 使用模式
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
+        // Internal shared implementation headers. Keeping these paths private
+        // prevents Blueprint adapters from becoming the dependency direction
+        // for future Verse/runtime adapters.
+        PrivateIncludePaths.Add(ModuleDirectory + "/Private/Core");
+
         // 公共依赖模块（蓝图节点、运行时都可以使用）
         PublicDependencyModuleNames.AddRange(new string[]
         {
             "Core",         // UE核心
+            "SuperToolCore",// SuperTool language-neutral runtime contract
             "CoreUObject",  // UObject系统
             "Engine",       // 引擎核心
             "Slate",        // UI框架
@@ -31,5 +37,10 @@ public class SuperTool : ModuleRules
             "Json",            // JSON序列化与解析（FJsonObject / FJsonSerializer）
             "ApplicationCore"  // 剪贴板与系统应用工具（FPlatformApplicationMisc）
         });
+
+        if (Target.Platform == UnrealTargetPlatform.Win64)
+        {
+            PublicSystemLibraries.Add("Setupapi.lib");
+        }
     }
 }

@@ -1,4 +1,5 @@
 ﻿#include "FileTool.h"
+#include "Core/SuperToolPath.h"
 #include "SuperToolCompat.h"
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
@@ -37,21 +38,7 @@ namespace SuperToolFileInternal
 {
     static FString ResolvePath(const FString& InPath)
     {
-        FString Trimmed = InPath.TrimStartAndEnd();
-        if (Trimmed.IsEmpty())
-        {
-            return FPaths::ProjectDir();
-        }
-
-        if (!FPaths::IsRelative(Trimmed))
-        {
-            FPaths::NormalizeFilename(Trimmed);
-            return Trimmed;
-        }
-
-        FString Combined = FPaths::Combine(FPaths::ProjectDir(), Trimmed);
-        FPaths::NormalizeFilename(Combined);
-        return Combined;
+        return SuperToolPath::ResolveProjectPath(InPath);
     }
 
     static bool DecodeImageBytesToBGRA(

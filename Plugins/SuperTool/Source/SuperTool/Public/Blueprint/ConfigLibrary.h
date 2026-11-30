@@ -8,8 +8,10 @@
  * INI configuration read/write library.
  * Uses ProjectDir in Editor and LaunchDir in packaged builds for relative paths; absolute paths are also supported.
  * INI 配置文件读写工具库：相对路径在编辑器下基于项目目录、打包后基于可执行文件目录，同时支持绝对路径。
+ * 继承关系：UConfigLibrary -> UBlueprintFunctionLibrary。
+ * Inheritance: UConfigLibrary -> UBlueprintFunctionLibrary.
  */
-UCLASS()
+UCLASS(meta = (DisplayName = "SuperTool Config Library"))
 class SUPERTOOL_API UConfigLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()

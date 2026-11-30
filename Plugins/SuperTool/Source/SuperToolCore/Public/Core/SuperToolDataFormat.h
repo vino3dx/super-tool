@@ -1,11 +1,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UDP.h"
+#include "Core/SuperToolCoreTypes.h"
 
 /**
  * Shared byte/string conversion used by UDP and TCP.
- * UDP 与 TCP 共用的字节 / 字符串转换工具（仅模块内部使用）。
+ * UDP 与 TCP 共用的字节 / 字符串工具。它不依赖蓝图类型，可被未来
+ * 的 Verse/runtime 适配层复用。
  */
 namespace SuperToolDataFormat
 {
@@ -76,30 +77,31 @@ namespace SuperToolDataFormat
 	}
 
 	/** 字节转字符串。Convert bytes to a string. */
-	inline FString BytesToString(const uint8* Data, int32 Num, EUDPDataFormat Format)
+	template <typename TFormat>
+	inline FString BytesToString(const uint8* Data, int32 Num, TFormat Format)
 	{
 		if (!Data || Num <= 0)
 		{
 			return FString();
 		}
 
-		switch (Format)
+		switch (static_cast<ESuperToolDataFormat>(static_cast<uint8>(Format)))
 		{
-		case EUDPDataFormat::UTF8:
+		case ESuperToolDataFormat::UTF8:
 		{
 			FUTF8ToTCHAR Convert(reinterpret_cast<const ANSICHAR*>(Data), Num);
 			return FString(Convert.Length(), Convert.Get());
 		}
 
-		case EUDPDataFormat::ANSI:
-		case EUDPDataFormat::ASCII:
+		case ESuperToolDataFormat::ANSI:
+		case ESuperToolDataFormat::ASCII:
 		{
 			// 按长度转换，并与 4.5.x 一致在第一个 '\0' 处截断
 			const auto Convert = StringCast<TCHAR>(reinterpret_cast<const ANSICHAR*>(Data), Num);
 			return FString(Convert.Get());
 		}
 
-		case EUDPDataFormat::HEX:
+		case ESuperToolDataFormat::HEX:
 		{
 			// 预分配一次，避免逐字节 Printf 带来的反复分配
 			static const TCHAR HexDigits[] = TEXT("0123456789ABCDEF");
@@ -122,28 +124,29 @@ namespace SuperToolDataFormat
 	}
 
 	/** 字符串转字节（追加到 OutData），失败时输出错误。Convert a string to bytes (appended to OutData). */
-	inline bool StringToBytes(const FString& InString, EUDPDataFormat Format, TArray<uint8>& OutData, FString& OutError)
+	template <typename TFormat>
+	inline bool StringToBytes(const FString& InString, TFormat Format, TArray<uint8>& OutData, FString& OutError)
 	{
 		OutError.Reset();
 
-		switch (Format)
+		switch (static_cast<ESuperToolDataFormat>(static_cast<uint8>(Format)))
 		{
-		case EUDPDataFormat::UTF8:
+		case ESuperToolDataFormat::UTF8:
 		{
 			FTCHARToUTF8 Convert(*InString);
 			OutData.Append(reinterpret_cast<const uint8*>(Convert.Get()), Convert.Length());
 			return true;
 		}
 
-		case EUDPDataFormat::ANSI:
-		case EUDPDataFormat::ASCII:
+		case ESuperToolDataFormat::ANSI:
+		case ESuperToolDataFormat::ASCII:
 		{
 			const auto Convert = StringCast<ANSICHAR>(*InString);
 			OutData.Append(reinterpret_cast<const uint8*>(Convert.Get()), Convert.Length());
 			return true;
 		}
 
-		case EUDPDataFormat::HEX:
+		case ESuperToolDataFormat::HEX:
 		{
 			TArray<uint8> Parsed;
 			if (!ParseHexString(InString, Parsed, OutError))
