@@ -8,6 +8,8 @@
 [![Engine](https://img.shields.io/badge/Unreal%20Engine-5.0.3%20--%205.9%2B-334155?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
 [![Platform](https://img.shields.io/badge/Platform-Win64-0ea5e9?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
 
+[👉 **Get Super Tool on FAB Marketplace**](https://fab.com/s/8cc2582d9a39)
+
 [English](README.md) · [简体中文](README.zh-CN.md)
 
 ![Super Tool](Marketing/Hero/super-tool-readme-preview-1200x675.png)
@@ -36,7 +38,7 @@ This repository contains the plugin (`Plugins/SuperTool`) and its development/te
 | System utilities | Library `USystemTool` | Clipboard, processes, single-instance locks, hashes, encoding, URLs, and local IP |
 | Serial communication | Actor `ASerialPort` | Win64 serial-port communication exposed to Blueprint |
 
-For complete node references, parameters, examples, and troubleshooting, see the [English documentation](HELP.en.md). The [Chinese documentation](HELP.zh-CN.md) is also available.
+This README focuses on the product overview, key features, and common use cases. For complete node references, parameters, examples, and troubleshooting, see the detailed [English manual](HELP.en.md) or [Chinese manual](HELP.zh-CN.md).
 
 ## Requirements
 
