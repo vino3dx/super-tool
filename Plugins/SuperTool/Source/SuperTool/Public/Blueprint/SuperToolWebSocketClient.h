@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "SuperToolActor.h"
-#include "WebSocketClient.generated.h"
+#include "SuperToolWebSocketClient.generated.h"
 
 class IWebSocket;
 
