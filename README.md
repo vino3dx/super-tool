@@ -6,9 +6,13 @@
 
 **Blueprint-ready runtime utilities for Unreal Engine.**
 
-[![Version](https://img.shields.io/badge/Version-5.0.1-2563eb?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
-[![Engine](https://img.shields.io/badge/Unreal%20Engine-5.0.3%20--%205.9%2B-334155?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
-[![Platform](https://img.shields.io/badge/Platform-Win64-0ea5e9?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
+[![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5.0%2B-334155?style=for-the-badge&logo=unrealengine&logoColor=white)](Plugins/SuperTool/SuperTool.uplugin)
+[![Platform](https://img.shields.io/badge/Platform-Windows-0ea5e9?style=for-the-badge&logo=windows&logoColor=white)](Plugins/SuperTool/SuperTool.uplugin)
+[![C++](https://img.shields.io/badge/Language-C%2B%2B-00599C?style=for-the-badge&logo=cplusplus&logoColor=white)](Plugins/SuperTool/SuperTool.uplugin)
+[![Blueprint](https://img.shields.io/badge/Blueprint-Ready-2563eb?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
+[![Runtime](https://img.shields.io/badge/Plugin-Runtime-7c3aed?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
+[![Networking](https://img.shields.io/badge/Networking-UDP%20%7C%20TCP%20%7C%20WebSocket-0891b2?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
+[![License](https://img.shields.io/badge/License-Commercial-f59e0b?style=for-the-badge)](Plugins/SuperTool/SuperTool.uplugin)
 
 [👉 **Get Super Tool on FAB Marketplace**](https://fab.com/s/8cc2582d9a39)
 
