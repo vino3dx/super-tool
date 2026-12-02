@@ -1,7 +1,7 @@
 {
     "FileVersion": 3,
-    "Version": 22,
-    "VersionName": "5.0.1",
+    "Version": 23,
+    "VersionName": "5.0.2",
     "FriendlyName": "Super Tool",
     "Description": "A layered Unreal Engine runtime utility toolkit with stable C++ Core contracts and Blueprint adapters, supporting UDP, TCP, WebSocket, HTTP, Serial Port, JSON, CSV, QR Code, external files/images/WAV, directory watching, INI config, window control, and desktop system utilities.",
     "Category": "Vino Studio",
