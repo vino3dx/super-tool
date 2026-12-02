@@ -174,11 +174,11 @@ jobs:
             SuperTool-${{ needs.prepare.outputs.version }}-UE${{ matrix.ue_version }}.zip
             SuperTool-${{ needs.prepare.outputs.version }}-UE${{ matrix.ue_version }}.zip.sha256
 
-  # 3. 汇总全部 10 个版本并发布 GitHub Release
+  # 3. 汇总全部已构建版本并发布 GitHub Release
   publish:
     name: Publish GitHub Release
     needs: [prepare, build_matrix]
-    if: needs.prepare.outputs.publish == 'true'
+    if: ${{ !cancelled() && needs.prepare.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
