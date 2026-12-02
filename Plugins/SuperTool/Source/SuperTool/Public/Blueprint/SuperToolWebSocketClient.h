@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "CoreMinimal.h"
 #include "SuperToolActor.h"
@@ -42,16 +42,16 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWebSocketReconnectingSignature, int
  *
  * Usage / 用法：Spawn or place the actor -> Connect WebSocket -> Send WebSocket Text.
  * 放置或生成 Actor -> Connect WebSocket -> Send WebSocket Text；Actor 销毁或关卡结束时自动断开。
- * 继承关系：AWebSocketClient -> ASuperToolActor -> AActor。
- * Inheritance: AWebSocketClient -> ASuperToolActor -> AActor.
+ * 继承关系：ASuperToolWebSocketClient -> ASuperToolActor -> AActor。
+ * Inheritance: ASuperToolWebSocketClient -> ASuperToolActor -> AActor.
  */
 UCLASS(Blueprintable, meta = (DisplayName = "SuperTool WebSocket Client"))
-class SUPERTOOL_API AWebSocketClient : public ASuperToolActor
+class SUPERTOOL_API ASuperToolWebSocketClient : public ASuperToolActor
 {
 	GENERATED_BODY()
 
 public:
-	AWebSocketClient();
+	ASuperToolWebSocketClient();
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

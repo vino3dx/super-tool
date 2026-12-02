@@ -6,9 +6,12 @@
 
 #if PLATFORM_WINDOWS
 #include "Windows/AllowWindowsPlatformTypes.h"
+#pragma warning(push)
+#pragma warning(disable: 4668)
 #include <Windows.h>
 #include <SetupAPI.h>
 #include <devguid.h>
+#pragma warning(pop)
 #include "Windows/HideWindowsPlatformTypes.h"
 #endif
 
@@ -92,15 +95,15 @@ static bool ApplySerialConfig(HANDLE Handle, int32 BaudRate, int32 DataBits, ESe
 	}
 	Dcb.BaudRate = static_cast<DWORD>(BaudRate);
 	Dcb.ByteSize = static_cast<BYTE>(DataBits);
-	Dcb.fBinary = TRUE;
-	Dcb.fParity = (Parity != ESerialParity::None) ? TRUE : FALSE;
-	Dcb.fOutxDsrFlow = FALSE;
-	Dcb.fDsrSensitivity = FALSE;
+	Dcb.fBinary = 1;
+	Dcb.fParity = (Parity != ESerialParity::None) ? 1 : 0;
+	Dcb.fOutxDsrFlow = 0;
+	Dcb.fDsrSensitivity = 0;
 	Dcb.fDtrControl = DTR_CONTROL_ENABLE;
-	Dcb.fOutxCtsFlow = (FlowControl == ESerialFlowControl::Hardware) ? TRUE : FALSE;
+	Dcb.fOutxCtsFlow = (FlowControl == ESerialFlowControl::Hardware) ? 1 : 0;
 	Dcb.fRtsControl = (FlowControl == ESerialFlowControl::Hardware) ? RTS_CONTROL_HANDSHAKE : RTS_CONTROL_ENABLE;
-	Dcb.fInX = (FlowControl == ESerialFlowControl::Software) ? TRUE : FALSE;
-	Dcb.fOutX = (FlowControl == ESerialFlowControl::Software) ? TRUE : FALSE;
+	Dcb.fInX = (FlowControl == ESerialFlowControl::Software) ? 1 : 0;
+	Dcb.fOutX = (FlowControl == ESerialFlowControl::Software) ? 1 : 0;
 	Dcb.XonChar = 0x11;
 	Dcb.XoffChar = 0x13;
 
@@ -477,10 +480,10 @@ bool ASerialPort::OpenSerialPortInternal(
 	default:                            Dcb.StopBits = ONESTOPBIT;   break;
 	}
 
-	Dcb.fOutxCtsFlow = (FlowControl == ESerialFlowControl::Hardware) ? TRUE : FALSE;
+	Dcb.fOutxCtsFlow = (FlowControl == ESerialFlowControl::Hardware) ? 1 : 0;
 	Dcb.fRtsControl = (FlowControl == ESerialFlowControl::Hardware) ? RTS_CONTROL_HANDSHAKE : RTS_CONTROL_ENABLE;
-	Dcb.fInX = (FlowControl == ESerialFlowControl::Software) ? TRUE : FALSE;
-	Dcb.fOutX = (FlowControl == ESerialFlowControl::Software) ? TRUE : FALSE;
+	Dcb.fInX = (FlowControl == ESerialFlowControl::Software) ? 1 : 0;
+	Dcb.fOutX = (FlowControl == ESerialFlowControl::Software) ? 1 : 0;
 	Dcb.XonChar = 0x11;
 	Dcb.XoffChar = 0x13;
 

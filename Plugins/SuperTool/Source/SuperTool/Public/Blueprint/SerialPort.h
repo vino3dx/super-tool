@@ -55,10 +55,10 @@ enum class ESerialStopBits : uint8
 UENUM(BlueprintType)
 enum class ESerialFraming : uint8
 {
-	/** Deliver data as it arrives. / 收到多少数据就触发多少，不拆分。 */
-	None    UMETA(DisplayName = "None (Raw Stream)", ToolTip = "Deliver data as it arrives; one message may be split or merged. / 收到多少数据就触发多少，一条消息可能被拆分或合并。"),
+	/** Deliver data as it arrives; one message may be split or merged. / 收到多少数据就触发多少，一条消息可能被拆分或合并。 */
+	None    UMETA(DisplayName = "None (Raw Stream)"),
 	/** One event per line ending with LF; a trailing CR is removed. / 按换行符 LF 拆分，每行触发一次，自动去掉行尾 CR。 */
-	NewLine UMETA(DisplayName = "New Line (LF)", ToolTip = "One event per line ending with LF; a trailing CR is removed. / 按换行符 LF 拆分，每行触发一次，自动去掉行尾 CR。")
+	NewLine UMETA(DisplayName = "New Line (LF)")
 };
 
 /** Fired when decoded serial data is received. 收到解码后的串口数据时触发。 */

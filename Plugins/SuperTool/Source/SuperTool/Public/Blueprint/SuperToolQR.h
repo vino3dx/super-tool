@@ -13,13 +13,13 @@ UENUM(BlueprintType)
 enum class EQRCodeErrorCorrection : uint8
 {
 	/** ~7% error recovery. / 约 7% 纠错能力（容量最大）。 */
-	Low      UMETA(DisplayName = "Low (~7%)", ToolTip = "Recovers ~7% of codewords. / 约 7% 纠错能力。"),
+	Low      UMETA(DisplayName = "Low (~7%)"),
 	/** ~15% error recovery (recommended default). / 约 15% 纠错能力（推荐默认）。 */
-	Medium   UMETA(DisplayName = "Medium (~15%)", ToolTip = "Recovers ~15% of codewords (default). / 约 15% 纠错能力（默认）。"),
+	Medium   UMETA(DisplayName = "Medium (~15%)"),
 	/** ~25% error recovery. / 约 25% 纠错能力。 */
-	Quartile UMETA(DisplayName = "Quartile (~25%)", ToolTip = "Recovers ~25% of codewords. / 约 25% 纠错能力。"),
+	Quartile UMETA(DisplayName = "Quartile (~25%)"),
 	/** ~30% error recovery (best for logos or harsh lighting). / 约 30% 纠错能力（适合大屏远距离扫码）。 */
-	High     UMETA(DisplayName = "High (~30%)", ToolTip = "Recovers ~30% of codewords. / 约 30% 纠错能力。")
+	High     UMETA(DisplayName = "High (~30%)")
 };
 
 /**

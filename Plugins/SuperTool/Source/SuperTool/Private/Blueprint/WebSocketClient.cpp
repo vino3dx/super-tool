@@ -1,4 +1,4 @@
-#include "SuperToolWebSocketClient.h"
+﻿#include "Blueprint/SuperToolWebSocketClient.h"
 #include "Async/Async.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
@@ -10,13 +10,13 @@
 #include "WebSocketsModule.h"
 #endif
 
-AWebSocketClient::AWebSocketClient()
+ASuperToolWebSocketClient::ASuperToolWebSocketClient()
 {
 	// 事件驱动，不需要 Tick
 	PrimaryActorTick.bCanEverTick = false;
 }
 
-void AWebSocketClient::EndPlay(const EEndPlayReason::Type EndPlayReason)
+void ASuperToolWebSocketClient::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	CancelReconnectTimer();
 	ReleaseSocket(true, 1000, TEXT("Actor end play"));
@@ -24,7 +24,7 @@ void AWebSocketClient::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-void AWebSocketClient::BeginDestroy()
+void ASuperToolWebSocketClient::BeginDestroy()
 {
 	// 兜底释放（幂等），不依赖 World
 	ReconnectTimerHandle.Invalidate();
@@ -35,18 +35,18 @@ void AWebSocketClient::BeginDestroy()
 
 /* ================= 连接 ================= */
 
-bool AWebSocketClient::ConnectWebSocket(const FString& URL)
+bool ASuperToolWebSocketClient::ConnectWebSocket(const FString& URL)
 {
 	const TMap<FString, FString> EmptyHeaders;
 	return ConnectInternal(URL, EmptyHeaders, FString(), true);
 }
 
-bool AWebSocketClient::ConnectWebSocketWithHeaders(const FString& URL, const TMap<FString, FString>& Headers, const FString& Protocol)
+bool ASuperToolWebSocketClient::ConnectWebSocketWithHeaders(const FString& URL, const TMap<FString, FString>& Headers, const FString& Protocol)
 {
 	return ConnectInternal(URL, Headers, Protocol, true);
 }
 
-bool AWebSocketClient::ConnectInternal(const FString& URL, const TMap<FString, FString>& Headers, const FString& Protocol, bool bResetRetryCount)
+bool ASuperToolWebSocketClient::ConnectInternal(const FString& URL, const TMap<FString, FString>& Headers, const FString& Protocol, bool bResetRetryCount)
 {
 	LastError.Empty();
 	CancelReconnectTimer();
@@ -83,10 +83,10 @@ bool AWebSocketClient::ConnectInternal(const FString& URL, const TMap<FString, F
 	}
 
 	// 必须先绑定再 Connect：引擎在 Connect 时根据 OnMessage 是否已绑定决定是否派发文本消息
-	ConnectedDelegateHandle = Socket->OnConnected().AddUObject(this, &AWebSocketClient::HandleConnected);
-	MessageDelegateHandle = Socket->OnMessage().AddUObject(this, &AWebSocketClient::HandleMessage);
-	ClosedDelegateHandle = Socket->OnClosed().AddUObject(this, &AWebSocketClient::HandleClosed);
-	ErrorDelegateHandle = Socket->OnConnectionError().AddUObject(this, &AWebSocketClient::HandleConnectionError);
+	ConnectedDelegateHandle = Socket->OnConnected().AddUObject(this, &ASuperToolWebSocketClient::HandleConnected);
+	MessageDelegateHandle = Socket->OnMessage().AddUObject(this, &ASuperToolWebSocketClient::HandleMessage);
+	ClosedDelegateHandle = Socket->OnClosed().AddUObject(this, &ASuperToolWebSocketClient::HandleClosed);
+	ErrorDelegateHandle = Socket->OnConnectionError().AddUObject(this, &ASuperToolWebSocketClient::HandleConnectionError);
 
 	ConnectionURL = TrimmedURL;
 	ConnectionProtocol = Protocol;
@@ -102,7 +102,7 @@ bool AWebSocketClient::ConnectInternal(const FString& URL, const TMap<FString, F
 #endif
 }
 
-void AWebSocketClient::DisconnectWebSocket(int32 CloseCode, const FString& Reason)
+void ASuperToolWebSocketClient::DisconnectWebSocket(int32 CloseCode, const FString& Reason)
 {
 	// 主动断开不广播 OnWebSocketClosed，同时取消自动重连
 	CancelReconnectTimer();
@@ -110,7 +110,7 @@ void AWebSocketClient::DisconnectWebSocket(int32 CloseCode, const FString& Reaso
 	ReleaseSocket(true, CloseCode, Reason);
 }
 
-bool AWebSocketClient::SendWebSocketText(const FString& Message)
+bool ASuperToolWebSocketClient::SendWebSocketText(const FString& Message)
 {
 	if (!Socket.IsValid() || !bIsConnected)
 	{
@@ -124,7 +124,7 @@ bool AWebSocketClient::SendWebSocketText(const FString& Message)
 	return true;
 }
 
-bool AWebSocketClient::SendWebSocketBytes(const TArray<uint8>& Data)
+bool ASuperToolWebSocketClient::SendWebSocketBytes(const TArray<uint8>& Data)
 {
 	if (!Socket.IsValid() || !bIsConnected)
 	{
@@ -137,7 +137,7 @@ bool AWebSocketClient::SendWebSocketBytes(const TArray<uint8>& Data)
 	return true;
 }
 
-bool AWebSocketClient::SendWebSocketHex(const FString& HexString)
+bool ASuperToolWebSocketClient::SendWebSocketHex(const FString& HexString)
 {
 	if (!Socket.IsValid() || !bIsConnected)
 	{
@@ -158,7 +158,7 @@ bool AWebSocketClient::SendWebSocketHex(const FString& HexString)
 	return true;
 }
 
-void AWebSocketClient::SetAutoReconnect(bool bEnable, float RetryIntervalSeconds, int32 MaxRetryAttempts)
+void ASuperToolWebSocketClient::SetAutoReconnect(bool bEnable, float RetryIntervalSeconds, int32 MaxRetryAttempts)
 {
 	bAutoReconnectEnabled = bEnable;
 	AutoReconnectInterval = FMath::Max(0.2f, RetryIntervalSeconds);
@@ -170,24 +170,24 @@ void AWebSocketClient::SetAutoReconnect(bool bEnable, float RetryIntervalSeconds
 	}
 }
 
-bool AWebSocketClient::IsWebSocketConnected() const
+bool ASuperToolWebSocketClient::IsWebSocketConnected() const
 {
 	return bIsConnected;
 }
 
-FString AWebSocketClient::GetWebSocketURL() const
+FString ASuperToolWebSocketClient::GetWebSocketURL() const
 {
 	return ConnectionURL;
 }
 
-FString AWebSocketClient::GetLastWebSocketError() const
+FString ASuperToolWebSocketClient::GetLastWebSocketError() const
 {
 	return LastError;
 }
 
 /* ================= 资源释放 ================= */
 
-void AWebSocketClient::ReleaseSocket(bool bRequestClose, int32 CloseCode, const FString& Reason)
+void ASuperToolWebSocketClient::ReleaseSocket(bool bRequestClose, int32 CloseCode, const FString& Reason)
 {
 	if (Socket.IsValid())
 	{
@@ -214,7 +214,7 @@ void AWebSocketClient::ReleaseSocket(bool bRequestClose, int32 CloseCode, const 
 	bIsConnecting = false;
 }
 
-void AWebSocketClient::ReportError(const FString& InError)
+void ASuperToolWebSocketClient::ReportError(const FString& InError)
 {
 	LastError = InError;
 	OnWebSocketError.Broadcast(InError);
@@ -223,14 +223,14 @@ void AWebSocketClient::ReportError(const FString& InError)
 /* ================= 原生回调 ================= */
 // Win64 下引擎已在游戏线程派发回调；此处仍统一切回游戏线程，保证跨平台安全。
 
-void AWebSocketClient::HandleConnected()
+void ASuperToolWebSocketClient::HandleConnected()
 {
 	if (!IsInGameThread())
 	{
-		TWeakObjectPtr<AWebSocketClient> WeakThis(this);
+		TWeakObjectPtr<ASuperToolWebSocketClient> WeakThis(this);
 		AsyncTask(ENamedThreads::GameThread, [WeakThis]()
 		{
-			if (AWebSocketClient* Self = WeakThis.Get())
+			if (ASuperToolWebSocketClient* Self = WeakThis.Get())
 			{
 				Self->HandleConnected();
 			}
@@ -252,14 +252,14 @@ void AWebSocketClient::HandleConnected()
 	OnWebSocketConnected.Broadcast();
 }
 
-void AWebSocketClient::HandleMessage(const FString& Message)
+void ASuperToolWebSocketClient::HandleMessage(const FString& Message)
 {
 	if (!IsInGameThread())
 	{
-		TWeakObjectPtr<AWebSocketClient> WeakThis(this);
+		TWeakObjectPtr<ASuperToolWebSocketClient> WeakThis(this);
 		AsyncTask(ENamedThreads::GameThread, [WeakThis, Message]()
 		{
-			if (AWebSocketClient* Self = WeakThis.Get())
+			if (ASuperToolWebSocketClient* Self = WeakThis.Get())
 			{
 				Self->HandleMessage(Message);
 			}
@@ -275,14 +275,14 @@ void AWebSocketClient::HandleMessage(const FString& Message)
 	OnWebSocketMessage.Broadcast(Message);
 }
 
-void AWebSocketClient::HandleClosed(int32 StatusCode, const FString& Reason, bool bWasClean)
+void ASuperToolWebSocketClient::HandleClosed(int32 StatusCode, const FString& Reason, bool bWasClean)
 {
 	if (!IsInGameThread())
 	{
-		TWeakObjectPtr<AWebSocketClient> WeakThis(this);
+		TWeakObjectPtr<ASuperToolWebSocketClient> WeakThis(this);
 		AsyncTask(ENamedThreads::GameThread, [WeakThis, StatusCode, Reason, bWasClean]()
 		{
-			if (AWebSocketClient* Self = WeakThis.Get())
+			if (ASuperToolWebSocketClient* Self = WeakThis.Get())
 			{
 				Self->HandleClosed(StatusCode, Reason, bWasClean);
 			}
@@ -310,14 +310,14 @@ void AWebSocketClient::HandleClosed(int32 StatusCode, const FString& Reason, boo
 	}
 }
 
-void AWebSocketClient::HandleConnectionError(const FString& ErrorMessage)
+void ASuperToolWebSocketClient::HandleConnectionError(const FString& ErrorMessage)
 {
 	if (!IsInGameThread())
 	{
-		TWeakObjectPtr<AWebSocketClient> WeakThis(this);
+		TWeakObjectPtr<ASuperToolWebSocketClient> WeakThis(this);
 		AsyncTask(ENamedThreads::GameThread, [WeakThis, ErrorMessage]()
 		{
-			if (AWebSocketClient* Self = WeakThis.Get())
+			if (ASuperToolWebSocketClient* Self = WeakThis.Get())
 			{
 				Self->HandleConnectionError(ErrorMessage);
 			}
@@ -344,7 +344,7 @@ void AWebSocketClient::HandleConnectionError(const FString& ErrorMessage)
 	}
 }
 
-void AWebSocketClient::TryScheduleReconnect()
+void ASuperToolWebSocketClient::TryScheduleReconnect()
 {
 	if (!bAutoReconnectEnabled || ConnectionURL.IsEmpty())
 	{
@@ -363,10 +363,10 @@ void AWebSocketClient::TryScheduleReconnect()
 	}
 
 	CancelReconnectTimer();
-	World->GetTimerManager().SetTimer(ReconnectTimerHandle, this, &AWebSocketClient::HandleReconnectTimer, AutoReconnectInterval, false);
+	World->GetTimerManager().SetTimer(ReconnectTimerHandle, this, &ASuperToolWebSocketClient::HandleReconnectTimer, AutoReconnectInterval, false);
 }
 
-void AWebSocketClient::CancelReconnectTimer()
+void ASuperToolWebSocketClient::CancelReconnectTimer()
 {
 	if (UWorld* World = GetWorld())
 	{
@@ -375,7 +375,7 @@ void AWebSocketClient::CancelReconnectTimer()
 	ReconnectTimerHandle.Invalidate();
 }
 
-void AWebSocketClient::HandleReconnectTimer()
+void ASuperToolWebSocketClient::HandleReconnectTimer()
 {
 	ReconnectTimerHandle.Invalidate();
 

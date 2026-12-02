@@ -779,15 +779,46 @@ void UExecuteCommandAsyncAction::Activate()
 
 		FString CapturedOut;
 		FString CapturedErr;
+		static constexpr int32 MaxCapturedOutputChars = 4 * 1024 * 1024;
+		bool bOutTruncated = false;
+		bool bErrTruncated = false;
+		auto AppendLimited = [](FString& Target, FString&& Chunk, bool& bTruncated)
+		{
+			if (bTruncated || Chunk.IsEmpty())
+			{
+				return;
+			}
+			if (Target.Len() + Chunk.Len() > MaxCapturedOutputChars)
+			{
+				const int32 Remaining = FMath::Max(0, MaxCapturedOutputChars - Target.Len());
+				if (Remaining > 0)
+				{
+					Target.Append(Chunk.Left(Remaining));
+				}
+				Target.Append(TEXT("\n...[Output truncated: exceeded 4MB limit]"));
+				bTruncated = true;
+			}
+			else
+			{
+				Target.Append(MoveTemp(Chunk));
+			}
+		};
+
 		const double StartTime = FPlatformTime::Seconds();
 		bool bTimedOut = false;
 
 		while (FPlatformProcess::IsProcRunning(ProcHandle))
 		{
-			CapturedOut += FPlatformProcess::ReadPipe(ReadPipeOut);
+			AppendLimited(CapturedOut, FPlatformProcess::ReadPipe(ReadPipeOut), bOutTruncated);
 			if (bHasErrPipe)
 			{
-				CapturedErr += FPlatformProcess::ReadPipe(ReadPipeErr);
+				AppendLimited(CapturedErr, FPlatformProcess::ReadPipe(ReadPipeErr), bErrTruncated);
+			}
+
+			if (!WeakSelf.IsValid())
+			{
+				FPlatformProcess::TerminateProc(ProcHandle, true);
+				break;
 			}
 
 			if (Timeout > 0.0f && (FPlatformTime::Seconds() - StartTime) > static_cast<double>(Timeout))
@@ -801,10 +832,10 @@ void UExecuteCommandAsyncAction::Activate()
 		}
 
 		// 进程退出后再排空管道剩余输出
-		CapturedOut += FPlatformProcess::ReadPipe(ReadPipeOut);
+		AppendLimited(CapturedOut, FPlatformProcess::ReadPipe(ReadPipeOut), bOutTruncated);
 		if (bHasErrPipe)
 		{
-			CapturedErr += FPlatformProcess::ReadPipe(ReadPipeErr);
+			AppendLimited(CapturedErr, FPlatformProcess::ReadPipe(ReadPipeErr), bErrTruncated);
 		}
 
 		int32 ExitCode = -1;

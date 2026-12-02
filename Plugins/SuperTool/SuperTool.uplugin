@@ -1,34 +1,34 @@
 {
-	"FileVersion": 3,
-	"Version": 22,
-	"VersionName": "5.0.1",
-	"FriendlyName": "Super Tool",
-	"Description": "A layered Unreal Engine runtime utility toolkit with stable C++ Core contracts and Blueprint adapters, supporting UDP, TCP, WebSocket, HTTP, Serial Port, JSON, CSV, QR Code, external files/images/WAV, directory watching, INI config, window control, and desktop system utilities.",
-	"Category": "Vino Studio",
-	"CreatedBy": "Vino",
-	"CreatedByURL": "https://vinofx.com",
-	"DocsURL": "https://exclusive-hugger-d24.notion.site/Plugin-Super-Tool-1c3e83383f2380e0a803dc73cbeed6b5",
-	"MarketplaceURL": "https://fab.com/s/8cc2582d9a39",
-	"SupportURL": "https://vinofx.com/html/about-me",
-	"CanContainContent": false,
-	"Modules": [
-		{
-			"Name": "SuperToolCore",
-			"Type": "Runtime",
-			"LoadingPhase": "Default",
-			"PlatformAllowList": [
-				"Win64"
-			]
-		},
-		{
-			"Name": "SuperTool",
-			"Type": "Runtime",
-			"LoadingPhase": "Default",
-			"PlatformAllowList": [
-				"Win64"
-			]
-		}
-	],
-	"IsBetaVersion": false,
-	"IsExperimentalVersion": false
+    "FileVersion": 3,
+    "Version": 22,
+    "VersionName": "5.0.1",
+    "FriendlyName": "Super Tool",
+    "Description": "A layered Unreal Engine runtime utility toolkit with stable C++ Core contracts and Blueprint adapters, supporting UDP, TCP, WebSocket, HTTP, Serial Port, JSON, CSV, QR Code, external files/images/WAV, directory watching, INI config, window control, and desktop system utilities.",
+    "Category": "Vino Studio",
+    "CreatedBy": "Vino",
+    "CreatedByURL": "https://vinofx.com",
+    "DocsURL": "https://supertool.vinofx.com/docs",
+    "MarketplaceURL": "https://fab.com/s/8cc2582d9a39",
+    "SupportURL": "https://supertool.vinofx.com/support",
+    "CanContainContent": false,
+    "Modules": [
+        {
+            "Name": "SuperToolCore",
+            "Type": "Runtime",
+            "LoadingPhase": "Default",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "SuperTool",
+            "Type": "Runtime",
+            "LoadingPhase": "Default",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        }
+    ],
+    "IsBetaVersion": false,
+    "IsExperimentalVersion": false
 }
