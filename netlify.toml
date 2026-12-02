@@ -1,0 +1,44 @@
+# Netlify deployment — Super Tool site
+# 纯静态：无构建命令，publish 指向根目录
+
+[build]
+  publish = "."
+
+# 内部笔记不对外发布（.workbuddy 目录不属于站点内容）
+[[redirects]]
+  from = "/.workbuddy/*"
+  to = "/404.html"
+  status = 404
+
+# clean URL：让 /docs 这类地址在 Netlify 上也能访问（sitemap 里用的是无扩展名地址）
+[[redirects]]
+  from = "/docs"
+  to = "/docs.html"
+  status = 200
+
+[[redirects]]
+  from = "/devlog"
+  to = "/devlog.html"
+  status = 200
+
+[[redirects]]
+  from = "/faq"
+  to = "/faq.html"
+  status = 200
+
+[[redirects]]
+  from = "/about"
+  to = "/about.html"
+  status = 200
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800, stale-while-revalidate=86400"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"

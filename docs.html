@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文档 — Super Tool</title>
+<meta name="description" content="Super Tool 完整文档：安装启用、UDP / TCP / WebSocket / HTTP / JSON / 文件 / 窗口 / INI 配置 / 系统工具全部蓝图节点说明。">
+<link rel="canonical" href="https://super-tool.vercel.app/docs.html">
+<meta property="og:title" content="Documentation — Super Tool">
+<meta property="og:description" content="Complete reference for every Super Tool Blueprint node.">
+<meta property="og:image" content="https://super-tool.vercel.app/assets/img/og.webp">
+<meta name="theme-color" content="#05060e">
+<script>document.documentElement.classList.add("js")</script>
+
+<link rel="icon" href="assets/img/icon-64.png" sizes="64x64" type="image/png">
+<link rel="apple-touch-icon" href="assets/img/icon-192.png">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body data-title-zh="文档 — Super Tool" data-title-en="Documentation — Super Tool">
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/img/icon-64.png" alt="Super Tool" width="30" height="30">
+      <span class="brand-name">Super<b>Tool</b></span>
+    </a>
+    <nav class="nav" id="nav">
+      <a href="index.html#features"><span data-l="zh">功能</span><span data-l="en">Features</span></a>
+      <a href="docs.html" class="is-active"><span data-l="zh">文档</span><span data-l="en">Docs</span></a>
+      <a href="devlog.html"><span data-l="zh">开发日志</span><span data-l="en">Dev log</span></a>
+      <a href="faq.html"><span data-l="zh">常见问题</span><span data-l="en">FAQ</span></a>
+      <a href="about.html"><span data-l="zh">关于</span><span data-l="en">About</span></a>
+    </nav>
+    <div class="header-actions">
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-set-lang="zh" class="on" aria-pressed="true">中</button>
+        <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
+      </div>
+      <a class="btn btn-primary btn-sm" href="https://fab.com/s/8cc2582d9a39" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        <span data-l="zh">在 FAB 获取</span><span data-l="en">Get on FAB</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav"><span></span></button>
+    </div>
+  </div>
+</header>
+
+<div class="page-head">
+  <div class="wrap">
+    <span class="eyebrow"><span data-l="zh">文档</span><span data-l="en">Documentation</span></span>
+    <h1><span data-l="zh">Super Tool 使用手册</span><span data-l="en">Super Tool reference</span></h1>
+    <p>
+      <span data-l="zh">覆盖安装启用、九类模块的全部蓝图节点、路径规则与授权说明。适用于 Unreal Engine 5.1 / Win64。</span>
+      <span data-l="en">Installation, every Blueprint node across the nine modules, path rules and licensing. Written for Unreal Engine 5.1 / Win64.</span>
+    </p>
+  </div>
+</div>
+
+<div class="wrap docs">
+  <aside class="docs-nav" aria-label="目录">
+    <h4><span data-l="zh">开始</span><span data-l="en">Getting started</span></h4>
+    <a href="#overview"><span data-l="zh">简介</span><span data-l="en">Overview</span></a>
+    <a href="#requirements"><span data-l="zh">环境要求</span><span data-l="en">Requirements</span></a>
+    <a href="#install"><span data-l="zh">安装与启用</span><span data-l="en">Install &amp; enable</span></a>
+    <div class="sep"></div>
+    <h4><span data-l="zh">模块</span><span data-l="en">Modules</span></h4>
+    <a href="#udp">UDP</a>
+    <a href="#tcp">TCP</a>
+    <a href="#websocket">WebSocket</a>
+    <a href="#http">HTTP</a>
+    <a href="#json">JSON</a>
+    <a href="#file"><span data-l="zh">外部文件</span><span data-l="en">External files</span></a>
+    <a href="#window"><span data-l="zh">窗口控制</span><span data-l="en">Window</span></a>
+    <a href="#config">INI <span data-l="zh">配置</span><span data-l="en">config</span></a>
+    <a href="#system"><span data-l="zh">系统工具</span><span data-l="en">System</span></a>
+    <div class="sep"></div>
+    <h4><span data-l="zh">参考</span><span data-l="en">Reference</span></h4>
+    <a href="#paths"><span data-l="zh">路径与平台</span><span data-l="en">Paths &amp; platforms</span></a>
+    <a href="#licensing"><span data-l="zh">许可与授权</span><span data-l="en">Licensing</span></a>
+    <a href="devlog.html"><span data-l="zh">开发日志</span><span data-l="en">Dev log</span></a>
+  </aside>
+
+  <article class="doc-body">
+
+    <!-- ============ OVERVIEW ============ -->
+    <section id="overview">
+      <h2><span class="num">01</span><span data-l="zh">简介</span><span data-l="en">Overview</span></h2>
+      <p>
+        <span data-l="zh">Super Tool 是一款面向虚幻引擎开发者的实用工具插件。它把四类高频的运行时能力封装成蓝图节点：网络通信、外部文件加载、窗口控制、INI 配置；并进一步补齐了 HTTP、JSON 与系统工具。</span>
+        <span data-l="en">Super Tool is a utility plugin for Unreal Engine developers. It packages high-frequency runtime capabilities into Blueprint nodes: networking, external file loading, window control and INI config — plus HTTP, JSON and system tools.</span>
+      </p>
+      <p>
+        <span data-l="zh">所有功能由 C++ 实现，通过蓝图函数库（<code>UBlueprintFunctionLibrary</code>）与可直接放进关卡的可放置 Actor 暴露给蓝图。调用这些节点不需要写任何 C++ 代码。</span>
+        <span data-l="en">Everything is implemented in C++ and exposed through Blueprint function libraries (<code>UBlueprintFunctionLibrary</code>) plus placeable actors. Calling these nodes requires no C++ at all.</span>
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th><span data-l="zh">模块</span><span data-l="en">Module</span></th>
+            <th><span data-l="zh">蓝图入口</span><span data-l="en">Blueprint entry point</span></th>
+          </tr></thead>
+          <tbody>
+            <tr><td><code>SuperTool|UDP</code></td><td><span data-l="zh">Actor <code>UDP</code></span><span data-l="en">Actor <code>UDP</code></span></td></tr>
+            <tr><td><code>SuperTool|TCP</code></td><td><span data-l="zh">Actor <code>TCPClient</code></span><span data-l="en">Actor <code>TCPClient</code></span></td></tr>
+            <tr><td><code>SuperTool|WebSocket</code></td><td><span data-l="zh">Actor <code>WebSocketClient</code></span><span data-l="en">Actor <code>WebSocketClient</code></span></td></tr>
+            <tr><td><code>SuperTool|HTTP</code></td><td><span data-l="zh">异步节点，无需 Actor</span><span data-l="en">Async nodes, no actor needed</span></td></tr>
+            <tr><td><code>SuperTool|JSON</code></td><td><span data-l="zh">函数库 <code>JsonTool</code></span><span data-l="en">Library <code>JsonTool</code></span></td></tr>
+            <tr><td><code>SuperTool|File</code></td><td><span data-l="zh">函数库 <code>FileTool</code></span><span data-l="en">Library <code>FileTool</code></span></td></tr>
+            <tr><td><code>SuperTool|Window</code></td><td><span data-l="zh">函数库 <code>WindowTool</code></span><span data-l="en">Library <code>WindowTool</code></span></td></tr>
+            <tr><td><code>SuperTool|Config</code></td><td><span data-l="zh">函数库 <code>ConfigLibrary</code> / <code>ConfigBlueprintLibrary</code></span><span data-l="en">Libraries <code>ConfigLibrary</code> / <code>ConfigBlueprintLibrary</code></span></td></tr>
+            <tr><td><code>SuperTool|System</code></td><td><span data-l="zh">函数库 <code>SystemTool</code></span><span data-l="en">Library <code>SystemTool</code></span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============ REQUIREMENTS ============ -->
+    <section id="requirements">
+      <h2><span class="num">02</span><span data-l="zh">环境要求</span><span data-l="en">Requirements</span></h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th><span data-l="zh">项目</span><span data-l="en">Item</span></th>
+            <th><span data-l="zh">要求</span><span data-l="en">Requirement</span></th>
+          </tr></thead>
+          <tbody>
+            <tr>
+              <td><span data-l="zh">引擎版本</span><span data-l="en">Engine version</span></td>
+              <td><span data-l="zh">Unreal Engine <strong>5.1</strong></span><span data-l="en">Unreal Engine <strong>5.1</strong></span></td>
+            </tr>
+            <tr>
+              <td><span data-l="zh">支持平台</span><span data-l="en">Platforms</span></td>
+              <td><span data-l="zh"><strong>Win64</strong>（模块白名单仅此一项）</span><span data-l="en"><strong>Win64</strong> only — it is the only entry in the module allow-list</span></td>
+            </tr>
+            <tr>
+              <td><span data-l="zh">模块类型</span><span data-l="en">Module type</span></td>
+              <td>Runtime</td>
+            </tr>
+            <tr>
+              <td><span data-l="zh">编译环境</span><span data-l="en">Toolchain</span></td>
+              <td><span data-l="zh">通常无需编译；若提示模块缺失，需 Visual Studio 2019 16.11+ 或 2022（含 C++ 游戏开发工作负载）</span><span data-l="en">Usually none; if a module is reported missing, Visual Studio 2019 16.11+ or 2022 with the C++ game development workload</span></td>
+            </tr>
+            <tr>
+              <td><span data-l="zh">分发形式</span><span data-l="en">Distribution</span></td>
+              <td><span data-l="zh">FAB 分发，通过 Epic Games Launcher 安装</span><span data-l="en">FAB, installed through the Epic Games Launcher</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <span>
+          <span data-l="zh">插件基于 UE 5.1 开发，代码使用了 5.1 时代的 API。<strong>能安装到哪些引擎版本，以 FAB 商品页列出的为准</strong>；未列出的版本未经验证，不保证可用。</span>
+          <span data-l="en">The plugin targets UE 5.1 and uses the APIs of that era. <strong>Supported engine versions are the ones listed on the FAB page</strong> — versions not listed are untested and not guaranteed to work.</span>
+        </span>
+      </div>
+    </section>
+
+    <!-- ============ INSTALL ============ -->
+    <section id="install">
+      <h2><span class="num">03</span><span data-l="zh">安装与启用</span><span data-l="en">Install &amp; enable</span></h2>
+      <p>
+        <span data-l="zh">插件通过 FAB 分发，源码不公开。安装不需要手动拷贝文件，也不需要改工程配置，全程在 Epic Games Launcher 里完成。</span>
+        <span data-l="en">The plugin is distributed through FAB and its source is not published. No manual file copying and no project config edits — the whole install runs in the Epic Games Launcher.</span>
+      </p>
+
+      <h3><span data-l="zh">3.1 从 FAB 添加到项目</span><span data-l="en">3.1 Add to a project from FAB</span></h3>
+      <ol>
+        <li><span data-l="zh">在 <a href="https://fab.com/s/8cc2582d9a39" target="_blank" rel="noopener" style="color:var(--brand-2)">FAB 商品页</a> 完成获取，插件随即进入你的 FAB 库。</span><span data-l="en">Acquire it on the <a href="https://fab.com/s/8cc2582d9a39" target="_blank" rel="noopener" style="color:var(--brand-2)">FAB listing</a>; it lands in your FAB library right away.</span></li>
+        <li><span data-l="zh">打开 <strong>Epic Games Launcher → 库（Library）</strong>，在 FAB 库区域找到 Super Tool。</span><span data-l="en">Open <strong>Epic Games Launcher → Library</strong> and find Super Tool in the FAB section.</span></li>
+        <li><span data-l="zh">点 <strong>Add to Project</strong>，选择目标引擎版本与项目；也可以选择安装到引擎，供该引擎下的所有项目共用。</span><span data-l="en">Click <strong>Add to Project</strong> and pick the engine version and target project — or install it to the engine so every project on that engine can use it.</span></li>
+        <li><span data-l="zh">插件会写入 <code>YourProject/Plugins/SuperTool/</code>。</span><span data-l="en">The plugin is written to <code>YourProject/Plugins/SuperTool/</code>.</span></li>
+      </ol>
+
+      <h3><span data-l="zh">3.2 在项目里启用</span><span data-l="en">3.2 Enable it in the project</span></h3>
+      <p>
+        <span data-l="zh">打开项目，进入 <strong>编辑 → 插件</strong>，搜索 Super Tool 并勾选，按提示重启编辑器。之后节点出现在蓝图分类 <code>SuperTool|*</code> 下。</span>
+        <span data-l="en">Open the project, go to <strong>Edit → Plugins</strong>, search for Super Tool and tick it, then restart the editor when prompted. Its nodes then appear under <code>SuperTool|*</code>.</span>
+      </p>
+      <p>
+        <span data-l="zh">如果你更习惯直接改工程文件，也可以在 <code>.uproject</code> 里加入同样的条目——效果与在面板里勾选一致。</span>
+        <span data-l="en">If you prefer editing the project file, add the same entry to <code>.uproject</code> — it is equivalent to ticking the box.</span>
+      </p>
+
+<pre><code>{
+  <span class="k">"Plugins"</span>: [
+    { <span class="k">"Name"</span>: <span class="s">"SuperTool"</span>, <span class="k">"Enabled"</span>: <span class="b">true</span> }
+  ]
+}</code></pre>
+
+      <h3><span data-l="zh">3.3 升级到新版本</span><span data-l="en">3.3 Updating</span></h3>
+      <p>
+        <span data-l="zh">新版本同样通过 FAB 分发。在库里重新执行一次 <strong>Add to Project</strong> 覆盖安装即可，项目里的蓝图与配置不需要迁移。若团队协作，请把 <code>Binaries</code>、<code>Intermediate</code>、<code>Saved</code> 排除在版本控制之外，由每位成员各自安装。</span>
+        <span data-l="en">New builds ship through FAB too. Run <strong>Add to Project</strong> again to overwrite the install — Blueprints and project config need no migration. On a team, exclude <code>Binaries</code>, <code>Intermediate</code> and <code>Saved</code> from version control and let each member install locally.</span>
+      </p>
+
+      <div class="note info">
+        <span>
+          <span data-l="zh">如果首次打开项目时编辑器提示“模块缺失 / 需要重新编译”，说明该版本需要在本地编译一次：安装 Visual Studio（含 C++ 游戏开发工作负载），右键 <code>.uproject</code> → <strong>Generate Visual Studio project files</strong>，选 <strong>Development Editor</strong> / <strong>Win64</strong> 编译即可。纯蓝图项目需要先添加一个 C++ 类才能编译。</span>
+          <span data-l="en">If the first launch reports a missing module and asks to rebuild, that build needs one local compile: install Visual Studio with the C++ game development workload, right-click the <code>.uproject</code> → <strong>Generate Visual Studio project files</strong>, then build <strong>Development Editor</strong> / <strong>Win64</strong>. A Blueprint-only project must add one C++ class before it can compile.</span>
+        </span>
+      </div>
+
+      <div class="note">
+        <span>
+          <span data-l="zh">插件不提供公开源码。需要定制功能、二开授权或遇到无法安装的情况，请通过 <a href="https://vinofx.com/html/about-me" target="_blank" rel="noopener" style="color:var(--fg, #e8d6b0)">作者主页</a> 联系。</span>
+          <span data-l="en">Source is not published. For custom work, source licensing, or install problems you cannot resolve, reach out through the <a href="https://vinofx.com/html/about-me" target="_blank" rel="noopener" style="color:var(--fg, #e8d6b0)">author's site</a>.</span>
+        </span>
+      </div>
+    </section>
+
+    <!-- ============ UDP ============ -->
+    <section id="udp">
+      <h2><span class="num">04</span><span data-l="zh">UDP 通信</span><span data-l="en">UDP networking</span></h2>
+      <p>
+        <span data-l="zh"><code>UDP</code> 是可直接放置到关卡中的 Actor。适合低延迟、允许丢包的数据流：传感器、控制信号、多机同步广播。</span>
+        <span data-l="en"><code>UDP</code> is an actor you can drop into a level. It suits low-latency, loss-tolerant streams: sensors, control signals, broadcast sync between machines.</span>
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">节点</span><span data-l="en">Node</span></th><th><span data-l="zh">说明</span><span data-l="en">Description</span></th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>Start UDP Receiver</code></td>
+              <td><span data-l="zh">绑定端口开始接收。参数：<code>Socket Name</code>、<code>Listen Port</code>。重复调用会先关闭旧 Socket 再重建。</span><span data-l="en">Bind a port and start listening. Params: <code>Socket Name</code>, <code>Listen Port</code>. Calling again closes the old socket first.</span></td>
+            </tr>
+            <tr>
+              <td><code>Start UDP Receiver With Events</code></td>
+              <td><span data-l="zh">事件驱动版本：绑定后由内部轮询触发接收事件，不必自己写 Tick 循环。</span><span data-l="en">Event-driven variant: after binding, internal polling fires receive events so you do not write your own tick loop.</span></td>
+            </tr>
+            <tr>
+              <td><code>Stop UDP Receiver</code></td>
+              <td><span data-l="zh">关闭并释放接收 Socket；Actor 结束播放时也会自动调用。</span><span data-l="en">Close and release the socket. Also called automatically on EndPlay.</span></td>
+            </tr>
+            <tr>
+              <td><code>Receive UDP</code></td>
+              <td><span data-l="zh">读取<strong>一个</strong>数据报并转字符串。参数 <code>Data Format</code>，输出 <code>Out String</code>。没有数据时返回 false。</span><span data-l="en">Read <strong>one</strong> datagram into a string. Takes <code>Data Format</code>, outputs <code>Out String</code>. Returns false when nothing is queued.</span></td>
+            </tr>
+            <tr>
+              <td><code>Receive UDP Ex</code></td>
+              <td><span data-l="zh">返回三态结果：<code>Data</code> / <code>No Data</code> / <code>Error</code>，用于区分“没数据”和“真出错”。</span><span data-l="en">Returns a tri-state result — <code>Data</code> / <code>No Data</code> / <code>Error</code> — so "empty" and "broken" stay distinguishable.</span></td>
+            </tr>
+            <tr>
+              <td><code>Send UDP</code></td>
+              <td><span data-l="zh">发送字符串。参数：<code>Message</code>、<code>Target IP</code>、<code>Target Port</code>、<code>Data Format</code>。</span><span data-l="en">Send a string. Params: <code>Message</code>, <code>Target IP</code>, <code>Target Port</code>, <code>Data Format</code>.</span></td>
+            </tr>
+            <tr>
+              <td><code>Get Local UDP Port</code></td>
+              <td><span data-l="zh">读取当前实际绑定的本地端口，端口填 0 时用它取回系统分配的端口。</span><span data-l="en">Read the actually bound local port — useful when you passed 0 and let the OS pick one.</span></td>
+            </tr>
+            <tr>
+              <td><code>Get Last UDP Error</code></td>
+              <td><span data-l="zh">返回最近一次 Socket 错误描述。</span><span data-l="en">Latest socket error text.</span></td>
+            </tr>
+            <tr>
+              <td><code>Is Listening</code></td>
+              <td><span data-l="zh">只读属性，表示接收端是否在监听。</span><span data-l="en">Read-only property: is the receiver listening.</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <span>
+          <span data-l="zh"><strong>接收是轮询模型。</strong>接收 Socket 非阻塞，<code>Receive UDP</code> 每次只尝试读一个数据报；有数据返回 true，没有立即返回 false。所以需要在 <code>Event Tick</code> 或 <code>Set Timer by Event</code> 中持续调用，并在一次 Tick 内循环调用直到返回 false，才能及时清空缓冲区。</span>
+          <span data-l="en"><strong>Receiving is polled.</strong> The socket is non-blocking, so <code>Receive UDP</code> attempts exactly one datagram: true if it got data, false if not. Call it from <code>Event Tick</code> or <code>Set Timer by Event</code>, and loop within one tick until it returns false to drain the buffer.</span>
+        </span>
+      </div>
+
+      <h3><span data-l="zh">数据格式</span><span data-l="en">Data formats</span></h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">格式</span><span data-l="en">Format</span></th><th><span data-l="zh">说明</span><span data-l="en">Notes</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>UTF-8</code></td><td><span data-l="zh">默认，支持中文等多字节字符</span><span data-l="en">Default; handles multi-byte characters</span></td></tr>
+            <tr><td><code>ANSI</code></td><td><span data-l="zh">系统本地编码，兼容老设备</span><span data-l="en">System locale encoding, for legacy devices</span></td></tr>
+            <tr><td><code>ASCII</code></td><td><span data-l="zh">纯 7-bit</span><span data-l="en">Strict 7-bit</span></td></tr>
+            <tr><td><code>HEX</code></td><td><span data-l="zh">十六进制字符串，输出形如 <code>01 0A FF</code>；输入按空格分隔的两位十六进制</span><span data-l="en">Hex text such as <code>01 0A FF</code>; input as space-separated two-digit pairs</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============ TCP ============ -->
+    <section id="tcp">
+      <h2><span class="num">05</span><span data-l="zh">TCP 客户端</span><span data-l="en">TCP client</span></h2>
+      <p>
+        <span data-l="zh"><code>TCPClient</code> 是轻量非阻塞客户端：连接过程不卡主线程，DNS 异步解析，发送有队列缓冲，所有状态变化通过蓝图事件回调。适合与本地服务、控制软件或后端长连接通信。</span>
+        <span data-l="en"><code>TCPClient</code> is a lightweight non-blocking client: connecting never stalls the game thread, DNS resolves asynchronously, sends are queued, and every state change arrives as a Blueprint event. Good for local services, control software or backend connections.</span>
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">节点</span><span data-l="en">Node</span></th><th><span data-l="zh">说明</span><span data-l="en">Description</span></th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>Connect TCP</code></td>
+              <td><span data-l="zh">参数：<code>Host</code>、<code>Port</code>、<code>Data Format</code>、<code>Framing</code>、<code>Connect Timeout</code>（默认 5 秒）。</span><span data-l="en">Params: <code>Host</code>, <code>Port</code>, <code>Data Format</code>, <code>Framing</code>, <code>Connect Timeout</code> (5s default).</span></td>
+            </tr>
+            <tr>
+              <td><code>Disconnect TCP</code></td>
+              <td><span data-l="zh">主动断开连接并释放 Socket。</span><span data-l="en">Disconnect and release the socket.</span></td>
+            </tr>
+            <tr>
+              <td><code>Send TCP</code></td>
+              <td><span data-l="zh">发送字符串，可指定格式与是否自动追加换行（配合按行协议）。</span><span data-l="en">Send a string with an optional trailing newline for line-based protocols.</span></td>
+            </tr>
+            <tr>
+              <td><code>Is TCP Connected</code></td>
+              <td><span data-l="zh">当前是否处于已连接状态。</span><span data-l="en">Whether the connection is established.</span></td>
+            </tr>
+            <tr>
+              <td><code>Get Last TCP Error</code></td>
+              <td><span data-l="zh">返回最近一次错误描述，便于界面上直接显示。</span><span data-l="en">Latest error text, ready to show in UI.</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3><span data-l="zh">事件</span><span data-l="en">Events</span></h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">事件</span><span data-l="en">Event</span></th><th><span data-l="zh">触发时机</span><span data-l="en">Fires when</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>On TCP Connected</code></td><td><span data-l="zh">连接建立成功</span><span data-l="en">Connection established</span></td></tr>
+            <tr><td><code>On TCP Data Received</code></td><td><span data-l="zh">收到数据（Raw 块或完整一行，取决于 <code>Framing</code>）</span><span data-l="en">Data arrives — a raw chunk or a full line, depending on <code>Framing</code></span></td></tr>
+            <tr><td><code>On TCP Disconnected</code></td><td><span data-l="zh">连接断开（主动或被对端关闭）</span><span data-l="en">Disconnected, either side</span></td></tr>
+            <tr><td><code>On TCP Error</code></td><td><span data-l="zh">连接失败或运行期错误</span><span data-l="en">Connect failure or runtime error</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note info">
+        <span>
+          <span data-l="zh">TCP 是字节流，没有消息边界。<strong>按行分帧</strong>（Line）适合文本协议；二进制或定长协议请用 Raw 并自行处理粘包。</span>
+          <span data-l="en">TCP is a byte stream with no message boundaries. <strong>Line framing</strong> suits text protocols; for binary or fixed-length protocols use Raw and handle packet coalescing yourself.</span>
+        </span>
+      </div>
+    </section>
+
+    <!-- ============ WEBSOCKET ============ -->
+    <section id="websocket">
+      <h2><span class="num">06</span><span data-l="zh">WebSocket 长连接</span><span data-l="en">WebSocket</span></h2>
+      <p>
+        <span data-l="zh"><code>WebSocketClient</code> 基于引擎自带的 <code>WebSockets</code> 模块，提供连接管理、UTF-8 文本收发与事件回调。适合与网页端、Node 服务或实时推送后端通信。</span>
+        <span data-l="en"><code>WebSocketClient</code> builds on the engine's <code>WebSockets</code> module and adds connection management, UTF-8 text framing and event callbacks. Good for web front-ends, Node services or push backends.</span>
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">节点</span><span data-l="en">Node</span></th><th><span data-l="zh">说明</span><span data-l="en">Description</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>Connect WebSocket</code></td><td><span data-l="zh">传入 <code>ws://</code> 或 <code>wss://</code> 地址建立连接。</span><span data-l="en">Connect to a <code>ws://</code> or <code>wss://</code> URL.</span></td></tr>
+            <tr><td><code>Disconnect WebSocket</code></td><td><span data-l="zh">主动关闭连接。</span><span data-l="en">Close the connection.</span></td></tr>
+            <tr><td><code>Send WebSocket Text</code></td><td><span data-l="zh">发送 UTF-8 文本帧。</span><span data-l="en">Send a UTF-8 text frame.</span></td></tr>
+            <tr><td><code>Is WebSocket Connected</code></td><td><span data-l="zh">当前连接状态。</span><span data-l="en">Current connection state.</span></td></tr>
+            <tr><td><code>Get WebSocket URL</code></td><td><span data-l="zh">读取正在使用的地址。</span><span data-l="en">The URL in use.</span></td></tr>
+            <tr><td><code>Get Last WebSocket Error</code></td><td><span data-l="zh">最近一次错误描述。</span><span data-l="en">Latest error text.</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3><span data-l="zh">事件</span><span data-l="en">Events</span></h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">事件</span><span data-l="en">Event</span></th><th><span data-l="zh">触发时机</span><span data-l="en">Fires when</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>On WebSocket Connected</code></td><td><span data-l="zh">握手完成</span><span data-l="en">Handshake completes</span></td></tr>
+            <tr><td><code>On WebSocket Message</code></td><td><span data-l="zh">收到文本消息</span><span data-l="en">A text message arrives</span></td></tr>
+            <tr><td><code>On WebSocket Closed</code></td><td><span data-l="zh">连接关闭</span><span data-l="en">Connection closes</span></td></tr>
+            <tr><td><code>On WebSocket Error</code></td><td><span data-l="zh">握手失败或传输错误</span><span data-l="en">Handshake or transport error</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============ HTTP ============ -->
+    <section id="http">
+      <h2><span class="num">07</span><span data-l="zh">HTTP 客户端</span><span data-l="en">HTTP client</span></h2>
+      <p>
+        <span data-l="zh">异步蓝图节点，可在任意蓝图（Actor、Widget、关卡蓝图）中直接调用，无需放置 Actor。请求在后台线程完成，回调回到游戏线程。</span>
+        <span data-l="en">Async Blueprint nodes callable from any blueprint — actors, widgets, level blueprints — with no actor required. Requests run off the game thread; callbacks return to it.</span>
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">节点</span><span data-l="en">Node</span></th><th><span data-l="zh">说明</span><span data-l="en">Description</span></th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>Send HTTP Request</code></td>
+              <td><span data-l="zh">支持 <code>GET</code> / <code>POST</code> / <code>PUT</code> / <code>DELETE</code> / <code>PATCH</code> / <code>HEAD</code>，可自定义 Headers、请求体与超时。输出 <code>OnSuccess</code>（含状态码、响应体、响应头）与 <code>OnFailed</code>。</span><span data-l="en">Supports <code>GET</code> / <code>POST</code> / <code>PUT</code> / <code>DELETE</code> / <code>PATCH</code> / <code>HEAD</code> with custom headers, body and timeout. Outputs <code>OnSuccess</code> (status code, body, headers) and <code>OnFailed</code>.</span></td>
+            </tr>
+            <tr>
+              <td><code>Download File HTTP</code></td>
+              <td><span data-l="zh">异步下载到本地磁盘，自动创建父目录，支持绝对与相对路径。输出 <code>OnProgress</code>、<code>OnSuccess</code>、<code>OnFailed</code>。</span><span data-l="en">Download to disk asynchronously, creating parent folders, absolute or relative paths. Outputs <code>OnProgress</code>, <code>OnSuccess</code>, <code>OnFailed</code>.</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <span>
+          <span data-l="zh">HTTPS 需要引擎包含 SSL 支持（标准发行版默认包含）。若在企业内网使用自签证书，请先在系统中信任该证书，否则请求会失败。</span>
+          <span data-l="en">HTTPS requires engine SSL support, included in standard builds. Self-signed certificates on an internal network must be trusted by the OS first, or requests will fail.</span>
+        </span>
+      </div>
+    </section>
+
+    <!-- ============ JSON ============ -->
+    <section id="json">
+      <h2><span class="num">08</span><span data-l="zh">JSON 工具</span><span data-l="en">JSON utilities</span></h2>
+      <p>
+        <span data-l="zh">函数库 <code>JsonTool</code>。所有取值与写入都用<strong>点号路径</strong>，并支持数组下标：<code>user.profile.name</code>、<code>items[0].title</code>。</span>
+        <span data-l="en">Library <code>JsonTool</code>. Every read and write uses a <strong>dot path</strong> with array indexes: <code>user.profile.name</code>, <code>items[0].title</code>.</span>
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">节点</span><span data-l="en">Node</span></th><th><span data-l="zh">说明</span><span data-l="en">Description</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>Is Valid JSON</code></td><td><span data-l="zh">校验字符串是否为合法 JSON。</span><span data-l="en">Validate a JSON string.</span></td></tr>
+            <tr><td><code>Format JSON</code></td><td><span data-l="zh">美化（带缩进）或压缩为单行。</span><span data-l="en">Pretty-print with indentation, or minify to one line.</span></td></tr>
+            <tr><td><code>Has JSON Field</code></td><td><span data-l="zh">检查路径上的字段是否存在。</span><span data-l="en">Check whether a path exists.</span></td></tr>
+            <tr><td><code>Get JSON String</code> / <code>Int</code> / <code>Float</code> / <code>Bool</code></td><td><span data-l="zh">按路径读对应类型的值；子对象或数组会自动序列化为紧凑 JSON 字符串。</span><span data-l="en">Read a typed value by path; nested objects or arrays serialize to compact JSON strings.</span></td></tr>
+            <tr><td><code>Get JSON Array</code></td><td><span data-l="zh">读取数组元素；路径留空可读取根级数组。</span><span data-l="en">Read an array; leave the path empty to read the root array.</span></td></tr>
+            <tr><td><code>Set JSON String</code> / <code>Int</code> / <code>Float</code> / <code>Bool</code></td><td><span data-l="zh">按路径写入或新增字段。输入为空时从 <code>{}</code> 构建，中间对象自动创建。</span><span data-l="en">Write or add a field by path. Empty input starts from <code>{}</code>; intermediate objects are created automatically.</span></td></tr>
+            <tr><td><code>Remove JSON Field</code></td><td><span data-l="zh">删除路径上的字段。</span><span data-l="en">Remove the field at a path.</span></td></tr>
+            <tr><td><code>Make JSON From Map</code></td><td><span data-l="zh">把 <code>Map&lt;String, String&gt;</code> 直接构建为 JSON 对象。</span><span data-l="en">Build a JSON object from a <code>Map&lt;String, String&gt;</code>.</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+<pre><code><span class="c">// path examples — get / set</span>
+user.profile.name       <span class="c">→</span> <span class="s">"Vino"</span>
+items[0].title          <span class="c">→</span> <span class="s">"First entry"</span>
+settings.window.width   <span class="c">→</span> <span class="b">1920</span></code></pre>
+    </section>
+
+    <!-- ============ FILE ============ -->
+    <section id="file">
+      <h2><span class="num">09</span><span data-l="zh">外部文件加载</span><span data-l="en">External files</span></h2>
+      <p>
+        <span data-l="zh">函数库 <code>FileTool</code>。除 <code>Load Texture From File</code> 只接受绝对路径外，其余接口的路径均以 <code>FPaths::ProjectDir()</code> 为基准：编辑器下是 <code>.uproject</code> 所在目录，打包后通常是可执行文件所在目录。</span>
+        <span data-l="en">Library <code>FileTool</code>. Except for <code>Load Texture From File</code>, which needs an absolute path, paths resolve against <code>FPaths::ProjectDir()</code> — the <code>.uproject</code> folder in editor, usually the executable folder after packaging.</span>
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">节点</span><span data-l="en">Node</span></th><th><span data-l="zh">说明</span><span data-l="en">Description</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>Read Text</code></td><td><span data-l="zh">读取单个 TXT，支持相对与绝对路径；文件不存在返回空字符串。</span><span data-l="en">Read one TXT file, relative or absolute; returns an empty string if missing.</span></td></tr>
+            <tr><td><code>Write Text</code></td><td><span data-l="zh">写入 UTF-8 文本，自动创建父目录，可覆盖或追加，返回是否成功。</span><span data-l="en">Write UTF-8 text, creating parent folders; overwrite or append, returns success.</span></td></tr>
+            <tr><td><code>Does File Exist</code></td><td><span data-l="zh">检查文件是否存在。</span><span data-l="en">Check existence.</span></td></tr>
+            <tr><td><code>List Files In Folder</code></td><td><span data-l="zh">按字母顺序递归或非递归列出匹配通配符（如 <code>*.png</code>）的文件。</span><span data-l="en">List files matching a wildcard such as <code>*.png</code>, alphabetically, recursive or not.</span></td></tr>
+            <tr><td><code>Load All External Texts</code></td><td><span data-l="zh">递归读取文件夹内所有 <code>*.txt</code>，按路径排序返回字符串数组。</span><span data-l="en">Recursively read every <code>*.txt</code> as a path-sorted string array.</span></td></tr>
+            <tr><td><code>Load Texture From File</code></td><td><span data-l="zh">从<strong>绝对路径</strong>加载图片为 <code>Texture2D</code>。</span><span data-l="en">Load an image into <code>Texture2D</code> from an <strong>absolute path</strong>.</span></td></tr>
+            <tr><td><code>Save Texture To PNG</code></td><td><span data-l="zh">将 <code>PF_B8G8R8A8</code> 格式的 <code>Texture2D</code> 导出为 PNG，自动创建父目录。</span><span data-l="en">Export a <code>PF_B8G8R8A8</code> <code>Texture2D</code> to PNG, creating parent folders.</span></td></tr>
+            <tr><td><code>Load Single External Image As Texture</code></td><td><span data-l="zh">加载单张图片为 <code>Texture2D</code>，支持相对与绝对路径。</span><span data-l="en">Load one image as <code>Texture2D</code>, relative or absolute.</span></td></tr>
+            <tr><td><code>Load All External Images</code></td><td><span data-l="zh">递归加载文件夹内所有 <code>*.png</code> / <code>*.jpg</code> / <code>*.jpeg</code>，按路径排序。</span><span data-l="en">Recursively load all <code>*.png</code> / <code>*.jpg</code> / <code>*.jpeg</code>, path-sorted.</span></td></tr>
+            <tr><td><code>Load All External Images And Texts</code></td><td><span data-l="zh">按文件名（不含扩展名）配对图片与 TXT，按文件名排序，返回 <code>FDataStructure</code> 数组。</span><span data-l="en">Pair images with texts by filename (no extension), sorted by name, as an <code>FDataStructure</code> array.</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>FDataStructure</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">字段</span><span data-l="en">Field</span></th><th><span data-l="zh">内容</span><span data-l="en">Content</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>Title</code></td><td><span data-l="zh">文件名（不含扩展名）</span><span data-l="en">Filename without extension</span></td></tr>
+            <tr><td><code>Content</code></td><td><span data-l="zh">同名 TXT 的文本内容</span><span data-l="en">Text from the matching TXT</span></td></tr>
+            <tr><td><code>Image</code></td><td><span data-l="zh">同名图片的 <code>Texture2D</code></span><span data-l="en">Matching image as <code>Texture2D</code></span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <span>
+          <span data-l="zh">批量接口返回的是数组，<strong>不保证按文件名排序</strong>（内部用 <code>TSet</code> 合并键值）。需要固定顺序时请在蓝图中自行排序。</span>
+          <span data-l="en">Batch interfaces return arrays and <strong>do not guarantee filename ordering</strong> — internals merge keys through a <code>TSet</code>. Sort in Blueprint if you need stable order.</span>
+        </span>
+      </div>
+    </section>
+
+    <!-- ============ WINDOW ============ -->
+    <section id="window">
+      <h2><span class="num">10</span><span data-l="zh">窗口控制</span><span data-l="en">Window control</span></h2>
+      <p>
+        <span data-l="zh">函数库 <code>WindowTool</code>，通过引擎主窗口（<code>SWindow</code>）实现，适用于窗口化运行：多屏拼接、异形屏、固定位置展示机。<strong>独占全屏模式下窗口不可移动。</strong></span>
+        <span data-l="en">Library <code>WindowTool</code>, operating on the engine's main <code>SWindow</code>. Suited to windowed setups: video walls, irregular screens, kiosk machines at fixed positions. <strong>Windows cannot be moved in exclusive fullscreen.</strong></span>
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">节点</span><span data-l="en">Node</span></th><th><span data-l="zh">说明</span><span data-l="en">Description</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>Set Window Position</code></td><td><span data-l="zh">设置窗口左上角坐标（<code>Pos X</code>、<code>Pos Y</code>）。</span><span data-l="en">Set the top-left corner (<code>Pos X</code>, <code>Pos Y</code>).</span></td></tr>
+            <tr><td><code>Set Window Size</code></td><td><span data-l="zh">设置窗口宽高（<code>Width</code>、<code>Height</code>）。</span><span data-l="en">Set width and height.</span></td></tr>
+            <tr><td><code>Get Window Position</code></td><td><span data-l="zh">返回窗口坐标 <code>FVector2D</code>。</span><span data-l="en">Current position as <code>FVector2D</code>.</span></td></tr>
+            <tr><td><code>Get Window Size</code></td><td><span data-l="zh">返回窗口尺寸 <code>FVector2D</code>。</span><span data-l="en">Current size as <code>FVector2D</code>.</span></td></tr>
+            <tr><td><code>Set Window Title</code></td><td><span data-l="zh">动态修改窗口标题。</span><span data-l="en">Change the window title at runtime.</span></td></tr>
+            <tr><td><code>Set Window Always On Top</code></td><td><span data-l="zh">设置是否始终置顶（Win64）。</span><span data-l="en">Toggle always-on-top (Win64).</span></td></tr>
+            <tr><td><code>Minimize</code> / <code>Maximize</code> / <code>Restore Window</code></td><td><span data-l="zh">最小化、最大化或还原。</span><span data-l="en">Minimize, maximize, restore.</span></td></tr>
+            <tr><td><code>Get Display Monitor Count</code></td><td><span data-l="zh">已连接显示器数量。</span><span data-l="en">Number of connected monitors.</span></td></tr>
+            <tr><td><code>Get Display Monitors</code></td><td><span data-l="zh">每个显示器的名称、原生分辨率、工作区坐标与尺寸、是否主屏。</span><span data-l="en">Per monitor: name, native resolution, work area rect, primary flag.</span></td></tr>
+            <tr><td><code>Move Window To Monitor</code></td><td><span data-l="zh">把窗口移动到指定索引的显示器，可选自动铺满该屏工作区。</span><span data-l="en">Move the window to a monitor by index, optionally filling its work area.</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============ CONFIG ============ -->
+    <section id="config">
+      <h2><span class="num">11</span><span data-l="zh">INI 配置与热更新</span><span data-l="en">INI config &amp; hot reload</span></h2>
+      <p>
+        <span data-l="zh">两个库分工：<code>ConfigLibrary</code> 直接读写单键；<code>ConfigBlueprintLibrary</code> 额外提供内存持久化、系统设置同步与文件监听热加载。</span>
+        <span data-l="en">Two libraries: <code>ConfigLibrary</code> reads and writes single keys directly; <code>ConfigBlueprintLibrary</code> adds in-memory persistence, system setting sync and file-watch hot reload.</span>
+      </p>
+
+      <h3>ConfigLibrary</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">节点</span><span data-l="en">Node</span></th><th><span data-l="zh">说明</span><span data-l="en">Description</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>Read Config</code></td><td><span data-l="zh">参数：<code>File Name</code>、<code>Section</code>、<code>Key</code>、<code>Default Value</code>；文件或键不存在时返回默认值。</span><span data-l="en">Params: <code>File Name</code>, <code>Section</code>, <code>Key</code>, <code>Default Value</code>; returns the default if missing.</span></td></tr>
+            <tr><td><code>Write Config</code> / <code>Write Config (Checked)</code></td><td><span data-l="zh">写入字符串，自动创建父目录与文件；<code>Checked</code> 版返回写盘结果。</span><span data-l="en">Write a string, creating folders and file; the <code>Checked</code> variant returns the write result.</span></td></tr>
+            <tr><td><code>Read Config Int</code> / <code>Float</code> / <code>Bool</code></td><td><span data-l="zh">按类型读取并支持默认值回退。</span><span data-l="en">Typed read with default fallback.</span></td></tr>
+            <tr><td><code>Write Config Int</code> / <code>Float</code> / <code>Bool</code></td><td><span data-l="zh">按类型写入并返回是否成功。</span><span data-l="en">Typed write returning success.</span></td></tr>
+            <tr><td><code>Has Config Key</code> / <code>Remove Config Key</code></td><td><span data-l="zh">检查键是否存在，或移除该键。</span><span data-l="en">Check for a key, or remove it.</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>ConfigBlueprintLibrary</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">节点</span><span data-l="en">Node</span></th><th><span data-l="zh">说明</span><span data-l="en">Description</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>Load External Config</code></td><td><span data-l="zh">加载外部 INI 到内存，相对路径依次查找 <code>Saved/Config</code>、项目目录、可执行文件目录。</span><span data-l="en">Load an external INI into memory; relative paths search <code>Saved/Config</code>, the project folder, then the executable folder.</span></td></tr>
+            <tr><td><code>Get Config Value (Bool / Int / Float / String)</code></td><td><span data-l="zh">支持层级键，如 <code>Video.ResolutionX</code>、<code>Window.AlwaysOnTop</code>。</span><span data-l="en">Hierarchical keys such as <code>Video.ResolutionX</code>, <code>Window.AlwaysOnTop</code>.</span></td></tr>
+            <tr><td><code>Set Config Value (Bool / Int / Float / String)</code></td><td><span data-l="zh">在内存中修改层级键并标记为脏数据。</span><span data-l="en">Change a key in memory and mark the config dirty.</span></td></tr>
+            <tr><td><code>Save External Config</code></td><td><span data-l="zh">合并写回磁盘，保留原有注释与未改动的节。</span><span data-l="en">Merge back to disk, preserving comments and untouched sections.</span></td></tr>
+            <tr><td><code>Reload External Config</code></td><td><span data-l="zh">从磁盘强制重读，并自动调用 <code>Apply Video Settings</code> 与 <code>Apply Window Position</code>。</span><span data-l="en">Force a re-read from disk, then automatically apply video settings and window position.</span></td></tr>
+            <tr><td><code>Apply Video Settings</code></td><td><span data-l="zh">读取 <code>[Video]</code> 节（<code>ResolutionX</code>、<code>ResolutionY</code>、<code>FullscreenMode</code>、<code>VSync</code>、<code>FrameRateLimit</code>）应用到 <code>UGameUserSettings</code>。</span><span data-l="en">Reads <code>[Video]</code> (<code>ResolutionX</code>, <code>ResolutionY</code>, <code>FullscreenMode</code>, <code>VSync</code>, <code>FrameRateLimit</code>) into <code>UGameUserSettings</code>.</span></td></tr>
+            <tr><td><code>Apply Window Position</code></td><td><span data-l="zh">读取 <code>[Window]</code> 节（<code>MonitorIndex</code>、<code>MatchWorkAreaSize</code>、<code>PosX</code>、<code>PosY</code>、<code>Width</code>、<code>Height</code>、<code>Title</code>、<code>AlwaysOnTop</code>、<code>WindowState</code>）应用到当前窗口。</span><span data-l="en">Reads <code>[Window]</code> (<code>MonitorIndex</code>, <code>MatchWorkAreaSize</code>, <code>PosX</code>, <code>PosY</code>, <code>Width</code>, <code>Height</code>, <code>Title</code>, <code>AlwaysOnTop</code>, <code>WindowState</code>) onto the live window.</span></td></tr>
+            <tr><td><code>Capture Current Settings To Config</code></td><td><span data-l="zh">反向采集当前窗口坐标、尺寸与分辨率/全屏状态到内存配置，可选立即存盘。</span><span data-l="en">Capture the live window rect and resolution/fullscreen state into the config, optionally saving immediately.</span></td></tr>
+            <tr><td><code>Watch Config File</code> / <code>Stop Watching Config File</code></td><td><span data-l="zh">监听 INI 时间戳变化（编辑器与打包后均可用），保存后自动热更新。</span><span data-l="en">Watch the INI timestamp (works in editor and packaged builds); saving triggers a hot reload.</span></td></tr>
+            <tr><td><code>Is Watching Config File</code> / <code>Is Config Dirty</code></td><td><span data-l="zh">查询监听状态与是否存在未保存的改动。</span><span data-l="en">Query watch state and whether unsaved changes exist.</span></td></tr>
+            <tr><td><code>Get Loaded Config Path</code></td><td><span data-l="zh">返回当前实际加载的 INI 完整路径，排查路径问题很有用。</span><span data-l="en">Full path of the currently loaded INI — the fastest way to debug path issues.</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+<pre><code><span class="c">[Video]</span>
+ResolutionX=<span class="b">1920</span>
+ResolutionY=<span class="b">1080</span>
+FullscreenMode=<span class="s">Windowed</span>
+VSync=<span class="b">true</span>
+FrameRateLimit=<span class="b">60</span>
+
+<span class="c">[Window]</span>
+MonitorIndex=<span class="b">1</span>
+MatchWorkAreaSize=<span class="b">true</span>
+AlwaysOnTop=<span class="b">true</span>
+Title=<span class="s">Showroom A</span></code></pre>
+
+      <div class="note info">
+        <span>
+          <span data-l="zh">路径规则：编辑器下优先 <code>$(ProjectDir)/Saved/Config/</code> 与 <code>$(ProjectDir)</code>；打包后查找 <code>FPaths::LaunchDir()</code> 及其 <code>Config/</code> 子目录；同时支持任意绝对路径。</span>
+          <span data-l="en">Path rules: in editor, <code>$(ProjectDir)/Saved/Config/</code> then <code>$(ProjectDir)</code>; packaged builds look in <code>FPaths::LaunchDir()</code> and its <code>Config/</code> subfolder. Absolute paths always work.</span>
+        </span>
+      </div>
+    </section>
+
+    <!-- ============ SYSTEM ============ -->
+    <section id="system">
+      <h2><span class="num">12</span><span data-l="zh">系统工具</span><span data-l="en">System tools</span></h2>
+      <p>
+        <span data-l="zh">函数库 <code>SystemTool</code>，把常见桌面应用能力搬进蓝图，做展厅、工具机、内部软件时很省事。</span>
+        <span data-l="en">Library <code>SystemTool</code> brings common desktop-app capabilities into Blueprint — handy for kiosks, tool machines and internal software.</span>
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">节点</span><span data-l="en">Node</span></th><th><span data-l="zh">说明</span><span data-l="en">Description</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>Copy Text To Clipboard</code> / <code>Paste Text From Clipboard</code></td><td><span data-l="zh">读写系统剪贴板文本。</span><span data-l="en">Read and write clipboard text.</span></td></tr>
+            <tr><td><code>Launch External Process</code></td><td><span data-l="zh">非阻塞启动外部程序，支持参数与隐藏窗口，返回进程 ID。</span><span data-l="en">Launch an external program non-blocking, with args and hidden window, returning a process ID.</span></td></tr>
+            <tr><td><code>Open URL In Browser</code> / <code>Open Folder In Explorer</code></td><td><span data-l="zh">在默认浏览器打开链接，或在资源管理器打开文件夹。</span><span data-l="en">Open a URL in the default browser, or reveal a folder in Explorer.</span></td></tr>
+            <tr><td><code>Get Command Line Argument</code> / <code>Has Command Line Flag</code></td><td><span data-l="zh">读取 <code>-Key=Value</code> 启动参数与 <code>-Flag</code> 开关，适合多机位启动配置。</span><span data-l="en">Read <code>-Key=Value</code> arguments and <code>-Flag</code> switches — ideal for per-machine startup config.</span></td></tr>
+            <tr><td><code>Get Environment Variable</code></td><td><span data-l="zh">读取系统环境变量。</span><span data-l="en">Read a system environment variable.</span></td></tr>
+            <tr><td><code>Get Unix Timestamp (Seconds / Milliseconds)</code></td><td><span data-l="zh">获取 UTC Unix 时间戳。</span><span data-l="en">UTC Unix timestamps.</span></td></tr>
+            <tr><td><code>Get Formatted Local Time</code></td><td><span data-l="zh">按自定义格式输出本地时间。</span><span data-l="en">Local time in a custom format.</span></td></tr>
+            <tr><td><code>Get Machine Name</code></td><td><span data-l="zh">本机主机名，可用于区分机器。</span><span data-l="en">Hostname, useful for identifying machines.</span></td></tr>
+            <tr><td><code>Get Project Or Launch Directory</code></td><td><span data-l="zh">返回统一的运行时基准目录。</span><span data-l="en">The unified runtime base directory.</span></td></tr>
+            <tr><td><code>Base64 Encode</code> / <code>Base64 Decode</code></td><td><span data-l="zh">UTF-8 文本与 Base64 双向转换。</span><span data-l="en">UTF-8 text to and from Base64.</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============ PATHS ============ -->
+    <section id="paths">
+      <h2><span class="num">13</span><span data-l="zh">路径与平台</span><span data-l="en">Paths &amp; platforms</span></h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">环境</span><span data-l="en">Context</span></th><th><span data-l="zh">基准目录</span><span data-l="en">Base directory</span></th></tr></thead>
+          <tbody>
+            <tr>
+              <td><span data-l="zh">编辑器</span><span data-l="en">Editor</span></td>
+              <td><span data-l="zh"><code>.uproject</code> 所在目录（<code>FPaths::ProjectDir()</code>）</span><span data-l="en">Folder containing the <code>.uproject</code> (<code>FPaths::ProjectDir()</code>)</span></td>
+            </tr>
+            <tr>
+              <td><span data-l="zh">打包后</span><span data-l="en">Packaged</span></td>
+              <td><span data-l="zh">通常为可执行文件所在目录</span><span data-l="en">Usually the executable's folder</span></td>
+            </tr>
+            <tr>
+              <td><span data-l="zh">INI 写入</span><span data-l="en">INI writes</span></td>
+              <td><span data-l="zh">非编辑器环境使用 <code>FPaths::LaunchDir()</code></span><span data-l="en"><code>FPaths::LaunchDir()</code> outside the editor</span></td>
+            </tr>
+            <tr>
+              <td><span data-l="zh">绝对路径</span><span data-l="en">Absolute paths</span></td>
+              <td><span data-l="zh">所有文件接口均支持</span><span data-l="en">Supported everywhere in the file API</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        <span data-l="zh">平台方面，模块白名单只有 <strong>Win64</strong>。窗口控制依赖 Win32 API，UDP / TCP 使用引擎 Socket 子系统，因此其他平台既未声明支持，也未验证。若你需要把项目移植到 Linux 或 macOS，需要自行修改模块白名单与窗口层实现。</span>
+        <span data-l="en">The module allow-list is <strong>Win64</strong> only. Window control relies on Win32 APIs while UDP / TCP use the engine socket subsystem, so other platforms are neither declared nor tested. Porting to Linux or macOS means changing the allow-list and reimplementing the window layer yourself.</span>
+      </p>
+    </section>
+
+    <!-- ============ LICENSING ============ -->
+    <section id="licensing">
+      <h2><span class="num">14</span><span data-l="zh">许可与授权</span><span data-l="en">Licensing</span></h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><span data-l="zh">项目</span><span data-l="en">Item</span></th><th><span data-l="zh">说明</span><span data-l="en">Notes</span></th></tr></thead>
+          <tbody>
+            <tr>
+              <td><span data-l="zh">授权条款</span><span data-l="en">License terms</span></td>
+              <td><span data-l="zh">以 <a href="https://fab.com/s/8cc2582d9a39" target="_blank" rel="noopener" style="color:var(--brand-2)">FAB 商品页</a> 为准，购买前请阅读页面上的授权说明</span><span data-l="en">Governed by the <a href="https://fab.com/s/8cc2582d9a39" target="_blank" rel="noopener" style="color:var(--brand-2)">FAB product page</a>; read its license section before purchase</span></td>
+            </tr>
+            <tr>
+              <td><span data-l="zh">源码</span><span data-l="en">Source code</span></td>
+              <td><span data-l="zh">不公开、不随商品分发。需要的源码授权或二次开发，请单独联系作者</span><span data-l="en">Not published and not part of the product. For source licensing or custom development, contact the author</span></td>
+            </tr>
+            <tr>
+              <td><span data-l="zh">商业项目</span><span data-l="en">Commercial projects</span></td>
+              <td><span data-l="zh">可用于商业项目，具体范围（含团队人数、产品数量）依 FAB 条款执行</span><span data-l="en">Usable in commercial projects; scope (team size, number of products) follows the FAB terms</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============ DEV LOG ============ -->
+    <section id="devlog">
+      <h2><span class="num">15</span><span data-l="zh">开发日志</span><span data-l="en">Development log</span></h2>
+      <p>
+        <span data-l="zh">插件跟着实际项目持续迭代，因此这里不写版本号，改动统一按日期记录在独立的开发日志页。你从 FAB 拿到的始终是最新的一份。</span>
+        <span data-l="en">The plugin evolves with real projects, so there are no version numbers here — every change is logged by date on a dedicated page. What you get from FAB is always the latest build.</span>
+      </p>
+
+      <p style="margin-top:22px">
+        <a class="btn btn-ghost" href="devlog.html">
+          <span data-l="zh">查看开发日志</span><span data-l="en">Open the dev log</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+      </p>
+
+      <p style="margin-top:34px">
+        <a class="btn btn-ghost" href="faq.html">
+          <span data-l="zh">还有问题？看常见问题</span><span data-l="en">Still stuck? Check the FAQ</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+      </p>
+    </section>
+
+  </article>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <div class="footer-brand">
+          <img src="assets/img/icon-64.png" alt="" width="28" height="28">
+          <span>Super Tool</span>
+        </div>
+        <p class="footer-desc">
+          <span data-l="zh">为虚幻引擎打造的蓝图可用运行时工具集。由 Vino 设计与开发。</span>
+          <span data-l="en">Blueprint runtime utilities for Unreal Engine. Designed and built by Vino.</span>
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4><span data-l="zh">产品</span><span data-l="en">Product</span></h4>
+        <a href="index.html#features"><span data-l="zh">功能总览</span><span data-l="en">Features</span></a>
+        <a href="docs.html"><span data-l="zh">文档</span><span data-l="en">Documentation</span></a>
+        <a href="docs.html#install"><span data-l="zh">安装指南</span><span data-l="en">Installation</span></a>
+        <a href="devlog.html"><span data-l="zh">开发日志</span><span data-l="en">Dev log</span></a>
+      </div>
+      <div class="footer-col">
+        <h4><span data-l="zh">支持</span><span data-l="en">Support</span></h4>
+        <a href="https://fab.com/s/8cc2582d9a39" target="_blank" rel="noopener">FAB <span data-l="zh">商品页</span><span data-l="en">listing</span></a>
+        <a href="faq.html"><span data-l="zh">常见问题</span><span data-l="en">FAQ</span></a>
+        <a href="https://exclusive-hugger-d24.notion.site/Plugin-Super-Tool-1c3e83383f2380e0a803dc73cbeed6b5" target="_blank" rel="noopener">Notion <span data-l="zh">在线文档</span><span data-l="en">docs</span></a>
+        <a href="https://vinofx.com/html/about-me" target="_blank" rel="noopener"><span data-l="zh">技术支持</span><span data-l="en">Contact</span></a>
+      </div>
+      <div class="footer-col">
+        <h4><span data-l="zh">作者</span><span data-l="en">Author</span></h4>
+        <a href="about.html"><span data-l="zh">关于 Vino</span><span data-l="en">About Vino</span></a>
+        <a href="https://vinofx.com" target="_blank" rel="noopener">vinofx.com</a>
+        <a href="https://github.com/vino3dx" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://space.bilibili.com/250546761" target="_blank" rel="noopener">Bilibili</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© <span data-year>2026</span> Vino · Super Tool</span>
+      <span>
+        <span data-l="zh">授权条款以 FAB 商品页为准</span>
+        <span data-l="en">Licensing per the FAB product page</span>
+      </span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/js/main.js"></script>
+</body>
+</html>
