@@ -1,14 +1,11 @@
 name: Release Super Tool
 
 on:
-  # 修改插件描述文件并推送到 master 时，检查版本号是否变化
   push:
     branches:
       - master
     paths:
       - 'Plugins/SuperTool/SuperTool.uplugin'
-
-  # 支持在 GitHub Actions 页面手动发布
   workflow_dispatch:
 
 permissions:
@@ -18,12 +15,7 @@ concurrency:
   group: super-tool-release
   cancel-in-progress: false
 
-env:
-  # 自托管 Windows Runner 上 UE 引擎的安装根目录
-  UE_BASE_DIR: 'E:\Program Files\Epic Games'
-
 jobs:
-  # 1. 版本号校验与发布检查
   prepare:
     name: Validate version
     runs-on: ubuntu-latest
@@ -31,16 +23,13 @@ jobs:
     outputs:
       publish: ${{ steps.version.outputs.publish }}
       version: ${{ steps.version.outputs.version }}
-      version_int: ${{ steps.version.outputs.version_int }}
       tag: ${{ steps.version.outputs.tag }}
-
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
-
       - name: Read and validate plugin version
         id: version
         shell: bash
@@ -49,17 +38,13 @@ jobs:
           BEFORE_SHA: ${{ github.event.before || '' }}
         run: |
           set -euo pipefail
-
           MANIFEST="Plugins/SuperTool/SuperTool.uplugin"
-
           if [[ ! -f "$MANIFEST" ]]; then
             echo "::error::Plugin manifest not found: $MANIFEST"
             exit 1
           fi
-
           VERSION_NAME="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["VersionName"])' "$MANIFEST")"
           VERSION_INT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["Version"])' "$MANIFEST")"
-
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             if [[ "$GITHUB_REF" != "refs/heads/master" ]]; then
               echo "::error::Manual release must be run from master."
@@ -67,147 +52,90 @@ jobs:
             fi
           else
             PREVIOUS_VERSION=""
-            if [[ -n "$BEFORE_SHA" ]] && \
-               git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null && \
-               git cat-file -e "${BEFORE_SHA}:${MANIFEST}" 2>/dev/null; then
-              PREVIOUS_VERSION="$(git show "${BEFORE_SHA}:${MANIFEST}" | \
-                python3 -c 'import json,sys; print(json.load(sys.stdin)["VersionName"])')"
+            if [[ -n "$BEFORE_SHA" ]] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null && git cat-file -e "${BEFORE_SHA}:${MANIFEST}" 2>/dev/null; then
+              PREVIOUS_VERSION="$(git show "${BEFORE_SHA}:${MANIFEST}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["VersionName"])')"
             fi
-
             if [[ "$VERSION_NAME" == "$PREVIOUS_VERSION" ]]; then
               echo "VersionName unchanged. Skipping release."
               echo "publish=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           fi
-
           if [[ ! "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Invalid VersionName: ${VERSION_NAME}"
             exit 1
           fi
-
           if [[ ! "$VERSION_INT" =~ ^[1-9][0-9]*$ ]]; then
             echo "::error::Version must be a positive integer."
             exit 1
           fi
-
           TAG="v${VERSION_NAME}"
-
           if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
             echo "::error::Tag ${TAG} already exists. Please increment VersionName."
             exit 1
           fi
-
           echo "publish=true" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-          echo "version_int=${VERSION_INT}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
-  # 2. 针对 UE 5.0 ~ 5.9 分别编译打包（需自托管 Windows Runner）
-  build_matrix:
-    name: Build UE ${{ matrix.ue_version }}
+  package_source:
+    name: Package source
     needs: prepare
     if: needs.prepare.outputs.publish == 'true'
-    runs-on: self-hosted
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        ue_version: ['5.0', '5.1', '5.2', '5.3', '5.4', '5.5', '5.6', '5.7', '5.8', '5.9']
-
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-
-      - name: Build and package plugin for UE ${{ matrix.ue_version }}
-        shell: pwsh
+      - name: Create source archive
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          $ueVer = '${{ matrix.ue_version }}'
-          $version = '${{ needs.prepare.outputs.version }}'
-          $uat = Join-Path $env:UE_BASE_DIR "UE_$ueVer\Engine\Build\BatchFiles\RunUAT.bat"
-
-          if (-not (Test-Path $uat)) {
-            throw "未找到 UE_$ueVer 的 RunUAT.bat: $uat"
-          }
-
-          $pkgDir = Join-Path $env:RUNNER_TEMP "SuperTool_UE$ueVer"
-          if (Test-Path $pkgDir) { Remove-Item $pkgDir -Recurse -Force }
-
-          & $uat BuildPlugin `
-            -Plugin="$PWD\Plugins\SuperTool\SuperTool.uplugin" `
-            -Package="$pkgDir" `
-            -Rocket `
-            -TargetPlatforms=Win64
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "BuildPlugin failed for UE $ueVer with exit code $LASTEXITCODE"
-          }
-
-          # 清理打包产物中的 Intermediate，仅保留源码与 Binaries
-          $interDir = Join-Path $pkgDir "Intermediate"
-          if (Test-Path $interDir) { Remove-Item $interDir -Recurse -Force }
-
-          $zipName = "SuperTool-$version-UE$ueVer.zip"
-          $zipPath = Join-Path $PWD $zipName
-          if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
-
-          # 将打包目录内容放入 SuperTool/ 根目录下压缩
-          $stageRoot = Join-Path $env:RUNNER_TEMP "Stage_UE$ueVer"
-          if (Test-Path $stageRoot) { Remove-Item $stageRoot -Recurse -Force }
-          New-Item -ItemType Directory -Path (Join-Path $stageRoot "SuperTool") | Out-Null
-          Copy-Item -Path "$pkgDir\*" -Destination (Join-Path $stageRoot "SuperTool") -Recurse -Force
-
-          Compress-Archive -Path (Join-Path $stageRoot "SuperTool") -DestinationPath $zipPath -CompressionLevel Optimal
-
-          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
-          "$hash  $zipName" | Out-File -FilePath "$zipPath.sha256" -Encoding ascii -NoNewline
-
-      - name: Upload artifact
+          set -euo pipefail
+          test -f Plugins/SuperTool/SuperTool.uplugin
+          mkdir -p dist/staging/SuperTool
+          cp -a Plugins/SuperTool/. dist/staging/SuperTool/
+          cd dist/staging
+          ZIP="SuperTool-${VERSION}-Source.zip"
+          zip -qr "../${ZIP}" SuperTool
+          cd ..
+          sha256sum "${ZIP}" > "${ZIP}.sha256"
+          echo "Created source package:"
+          ls -lh "${ZIP}" "${ZIP}.sha256"
+      - name: Upload source artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SuperTool-UE${{ matrix.ue_version }}
+          name: SuperTool-Source-${{ needs.prepare.outputs.version }}
           path: |
-            SuperTool-${{ needs.prepare.outputs.version }}-UE${{ matrix.ue_version }}.zip
-            SuperTool-${{ needs.prepare.outputs.version }}-UE${{ matrix.ue_version }}.zip.sha256
+            dist/SuperTool-${{ needs.prepare.outputs.version }}-Source.zip
+            dist/SuperTool-${{ needs.prepare.outputs.version }}-Source.zip.sha256
 
-  # 3. 汇总全部已构建版本并发布 GitHub Release
   publish:
     name: Publish GitHub Release
-    needs: [prepare, build_matrix]
+    needs: [prepare, package_source]
     if: ${{ !cancelled() && needs.prepare.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-
     steps:
-      - name: Download all artifacts
+      - name: Download source artifact
         uses: actions/download-artifact@v4
         with:
+          name: SuperTool-Source-${{ needs.prepare.outputs.version }}
           path: dist
-          merge-multiple: true
-
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-
           TAG="${{ needs.prepare.outputs.tag }}"
           VERSION="${{ needs.prepare.outputs.version }}"
-
-          CREATE_ARGS=(
-            --title "Super Tool ${VERSION}"
-            --generate-notes
-            --target "${GITHUB_SHA}"
-          )
-
+          CREATE_ARGS=(--title "Super Tool ${VERSION}" --generate-notes --target "${GITHUB_SHA}")
           if [[ "$VERSION" == *-* ]]; then
             CREATE_ARGS+=(--prerelease)
           fi
-
           gh release create "$TAG" dist/*.zip dist/*.sha256 "${CREATE_ARGS[@]}"
-          echo "Successfully published Super Tool ${VERSION} (UE 5.0 ~ 5.9)."
+          echo "Successfully published Super Tool ${VERSION} source package."
