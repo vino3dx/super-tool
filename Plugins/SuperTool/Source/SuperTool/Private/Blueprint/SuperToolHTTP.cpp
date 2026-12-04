@@ -21,6 +21,14 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogSuperToolHTTP, Log, All);
 
+namespace
+{
+	static constexpr int32 MaxHTTPDownloadBytes = 64 * 1024 * 1024;
+	static constexpr int32 MaxHTTPImageBytes = 32 * 1024 * 1024;
+	static constexpr int32 MaxHTTPImageDimension = 8192;
+	static constexpr int64 MaxHTTPImagePixels = 16777216;
+}
+
 namespace SuperToolHTTPInternal
 {
 	static FString MethodToVerb(EHTTPMethod Method)
@@ -369,6 +377,14 @@ void UHTTPDownloadFileAsyncAction::Activate()
 			}
 
 			const TArray<uint8>& Content = Response->GetContent();
+			if (Content.IsEmpty() || Content.Num() > MaxHTTPDownloadBytes)
+			{
+				const FString Error = TEXT("下载为空或超过 64 MB 限制 / Download is empty or exceeds the 64 MB limit.");
+				Self->OnFailed.Broadcast(StatusCode, Error);
+				Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error, StatusCode));
+				Self->SetReadyToDestroy();
+				return;
+			}
 			if (!FFileHelper::SaveArrayToFile(Content, *Self->TargetSavePath))
 			{
 				const FString Error = FString::Printf(
@@ -491,10 +507,11 @@ void UHTTPDownloadImageAsyncAction::Activate()
 			}
 
 			TArray<uint8> ImageBytes = Response->GetContent();
-			if (ImageBytes.Num() == 0)
+			if (ImageBytes.Num() == 0 || ImageBytes.Num() > MaxHTTPImageBytes)
 			{
-				Self->OnFailed.Broadcast(StatusCode, TEXT("下载的图片内容为空 / Downloaded image content is empty."));
-				Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(TEXT("下载的图片内容为空 / Downloaded image content is empty."), StatusCode));
+				const FString Error = ImageBytes.IsEmpty() ? TEXT("下载的图片内容为空 / Downloaded image content is empty.") : TEXT("图片超过 32 MB 限制 / Image exceeds the 32 MB limit.");
+				Self->OnFailed.Broadcast(StatusCode, Error);
+				Self->OnCompleted.Broadcast(FSuperToolAsyncResult::Failure(Error, StatusCode));
 				Self->SetReadyToDestroy();
 				return;
 			}
@@ -521,15 +538,19 @@ void UHTTPDownloadImageAsyncAction::Activate()
 						Width = DecodedImage.SizeX;
 						Height = DecodedImage.SizeY;
 						RawBGRA = MoveTemp(DecodedImage.RawData);
-						bDecoded = RawBGRA.Num() >= static_cast<int64>(Width) * static_cast<int64>(Height) * 4;
+						bDecoded = Width <= MaxHTTPImageDimension && Height <= MaxHTTPImageDimension
+							&& static_cast<int64>(Width) * Height <= MaxHTTPImagePixels
+							&& RawBGRA.Num() >= static_cast<int64>(Width) * static_cast<int64>(Height) * 4;
 					}
 #else
 					EImageFormat Format = ImageModulePtr->DetectImageFormat(Bytes.GetData(), Bytes.Num());
 					if (Format != EImageFormat::Invalid)
 					{
 						TSharedPtr<IImageWrapper> Wrapper = ImageModulePtr->CreateImageWrapper(Format);
-						if (Wrapper.IsValid()
-							&& Wrapper->SetCompressed(Bytes.GetData(), Bytes.Num())
+						if (Wrapper.IsValid() && Wrapper->SetCompressed(Bytes.GetData(), Bytes.Num())
+							&& Wrapper->GetWidth() > 0 && Wrapper->GetHeight() > 0
+							&& Wrapper->GetWidth() <= MaxHTTPImageDimension && Wrapper->GetHeight() <= MaxHTTPImageDimension
+							&& static_cast<int64>(Wrapper->GetWidth()) * Wrapper->GetHeight() <= MaxHTTPImagePixels
 							&& Wrapper->GetRaw(ERGBFormat::BGRA, 8, RawBGRA))
 						{
 							Width = Wrapper->GetWidth();

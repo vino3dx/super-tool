@@ -62,7 +62,7 @@ public:
 	 * @param DirectoryPath Absolute path or path relative to ProjectDir (Editor) / LaunchDir (Packaged). 目录路径（支持绝对路径或相对路径）。
 	 * @param ExtensionFilter Optional semicolon/comma-separated filters such as "*.png;*.jpg;*.json" (empty or "*" watches all files). 扩展名过滤器，如 "*.png;*.jpg;*.json"（留空或 "*" 监听所有文件）。
 	 * @param bRecursive Watch subdirectories recursively. 是否递归监听子目录。
-	 * @param PollIntervalSeconds Snapshot check interval in seconds (minimum 0.1s, default 0.5s). 检查间隔（秒，最小 0.1 秒，默认 0.5 秒）。
+	 * @param PollIntervalSeconds Snapshot check interval in seconds (minimum 0.5s, default 10s). 检查间隔（秒，最小 0.5 秒，默认 10 秒）。
 	 * @return True if the folder exists and watching started. 目录存在且成功启动监听返回 true。
 	 */
 	UFUNCTION(BlueprintCallable, Category = "SuperTool|FileWatcher", meta = (DisplayName = "Start Watching Folder"))
@@ -70,7 +70,7 @@ public:
 		UPARAM(DisplayName = "Folder Path") const FString& DirectoryPath,
 		const FString& ExtensionFilter = TEXT("*"),
 		bool bRecursive = false,
-		float PollIntervalSeconds = 0.5f
+		float PollIntervalSeconds = 10.0f
 	);
 
 	/**
@@ -129,12 +129,14 @@ private:
 	};
 
 	void BuildSnapshot(TMap<FString, FFileStamp>& OutSnapshot) const;
+	void CompleteSnapshot(uint32 ScanSerial, TMap<FString, FFileStamp>&& CurrentSnapshot);
 	bool MatchesFilter(const FString& FilePath) const;
 	void ParseFilters(const FString& FilterString);
 	void ReportError(const FString& InError);
 
 	FTimerHandle PollTimer;
 	uint32 WatchSerial = 0;
+	bool bScanInFlight = false;
 
 	FString WatchedFolderAbs;
 	bool bWatchRecursive = false;

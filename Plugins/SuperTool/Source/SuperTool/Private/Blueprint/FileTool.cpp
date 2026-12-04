@@ -15,6 +15,7 @@
 #include "TextureResource.h"
 #include "Engine/TextureDefines.h"
 #include "Sound/SoundWaveProcedural.h"
+#include "UObject/Package.h"
 #include "Widgets/SWindow.h"
 #include "GenericPlatform/GenericWindow.h"
 

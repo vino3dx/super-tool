@@ -4,6 +4,8 @@
 #include "TimerManager.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
+#include "Async/Async.h"
+#include "Async/AsyncWork.h"
 
 namespace
 {
@@ -65,7 +67,7 @@ bool AFileWatcher::StartWatchingFolder(const FString& DirectoryPath, const FStri
 	bIsWatching = true;
 	++WatchSerial;
 
-	const float ClampedInterval = FMath::Max(0.1f, PollIntervalSeconds);
+	const float ClampedInterval = FMath::Max(0.5f, PollIntervalSeconds);
 	World->GetTimerManager().SetTimer(PollTimer, this, &AFileWatcher::PollChangesNow, ClampedInterval, true);
 	return true;
 }
@@ -185,7 +187,7 @@ void AFileWatcher::BuildSnapshot(TMap<FString, FFileStamp>& OutSnapshot) const
 
 void AFileWatcher::PollChangesNow()
 {
-	if (!bIsWatching || WatchedFolderAbs.IsEmpty())
+	if (!bIsWatching || WatchedFolderAbs.IsEmpty() || bScanInFlight)
 	{
 		return;
 	}
@@ -197,8 +199,40 @@ void AFileWatcher::PollChangesNow()
 		return;
 	}
 
-	TMap<FString, FFileStamp> CurrentSnapshot;
-	BuildSnapshot(CurrentSnapshot);
+	bScanInFlight = true;
+	const uint32 ScanSerial = WatchSerial;
+	const FString Folder = WatchedFolderAbs;
+	const bool bRecursive = bWatchRecursive;
+	const TArray<FString> Extensions = AllowedExtensions;
+	TWeakObjectPtr<AFileWatcher> WeakThis(this);
+	Async(EAsyncExecution::ThreadPool, [WeakThis, ScanSerial, Folder, bRecursive, Extensions]()
+	{
+		TMap<FString, FFileStamp> Snapshot;
+		IFileManager& FileManager = IFileManager::Get();
+		auto Visitor = [&FileManager, &Snapshot, &Extensions](const TCHAR* Path, bool bIsDirectory)
+		{
+			if (bIsDirectory || Snapshot.Num() >= 100000) { return Snapshot.Num() < 100000; }
+			FString Normalized(Path);
+			FPaths::NormalizeFilename(Normalized);
+			if (Extensions.Num() > 0 && !Extensions.Contains(FPaths::GetExtension(Normalized, true).ToLower())) { return true; }
+			const FFileStatData Stat = FileManager.GetStatData(Path);
+			if (Stat.bIsValid && !Stat.bIsDirectory) { FFileStamp Stamp; Stamp.Size = Stat.FileSize; Stamp.ModifiedTime = Stat.ModificationTime; Snapshot.Add(MoveTemp(Normalized), Stamp); }
+			return Snapshot.Num() < 100000;
+		};
+		if (bRecursive) { FileManager.IterateDirectoryRecursively(*Folder, Visitor); }
+		else { FileManager.IterateDirectory(*Folder, Visitor); }
+		AsyncTask(ENamedThreads::GameThread, [WeakThis, ScanSerial, Snapshot = MoveTemp(Snapshot)]() mutable
+		{
+			if (AFileWatcher* Self = WeakThis.Get()) { Self->CompleteSnapshot(ScanSerial, MoveTemp(Snapshot)); }
+		});
+	});
+	return;
+}
+
+void AFileWatcher::CompleteSnapshot(uint32 ScanSerial, TMap<FString, FFileStamp>&& CurrentSnapshot)
+{
+	bScanInFlight = false;
+	if (!bIsWatching || ScanSerial != WatchSerial) { return; }
 
 	TArray<FString> CreatedFiles;
 	TArray<FString> ModifiedFiles;

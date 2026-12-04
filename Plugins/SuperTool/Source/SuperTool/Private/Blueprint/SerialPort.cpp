@@ -634,11 +634,12 @@ bool ASerialPort::ReadSerialLine(int32 MaxLength, const FString& EndOfLine, bool
 		return false;
 	}
 
+	MaxLength = FMath::Min(MaxLength, SerialMaxLineBytes);
 	FTCHARToUTF8 Delimiter(*EndOfLine);
+	if (Delimiter.Length() <= 0) { return false; }
 	TArray<uint8> Accumulated;
-	const double Deadline = (RequestTimeoutMilliseconds > 0)
-		? FPlatformTime::Seconds() + static_cast<double>(RequestTimeoutMilliseconds) / 1000.0
-		: FPlatformTime::Seconds();
+	const int32 BoundedTimeoutMs = FMath::Clamp(RequestTimeoutMilliseconds, 0, 5000);
+	const double Deadline = FPlatformTime::Seconds() + static_cast<double>(BoundedTimeoutMs) / 1000.0;
 	while (Accumulated.Num() < MaxLength)
 	{
 		TArray<uint8> Chunk;
@@ -653,7 +654,7 @@ bool ASerialPort::ReadSerialLine(int32 MaxLength, const FString& EndOfLine, bool
 				return true;
 			}
 		}
-		else if (RequestTimeoutMilliseconds <= 0 || FPlatformTime::Seconds() >= Deadline)
+		else if (BoundedTimeoutMs <= 0 || FPlatformTime::Seconds() >= Deadline)
 		{
 			break;
 		}
@@ -687,12 +688,11 @@ bool ASerialPort::WaitForSerialData()
 	{
 		return false;
 	}
-	const double Deadline = (RequestTimeoutMilliseconds > 0)
-		? FPlatformTime::Seconds() + static_cast<double>(RequestTimeoutMilliseconds) / 1000.0
-		: FPlatformTime::Seconds();
+	const int32 BoundedTimeoutMs = FMath::Clamp(RequestTimeoutMilliseconds, 0, 5000);
+	const double Deadline = FPlatformTime::Seconds() + static_cast<double>(BoundedTimeoutMs) / 1000.0;
 	while (GetAvailableSerialBytes() <= 0)
 	{
-		if (RequestTimeoutMilliseconds <= 0 || FPlatformTime::Seconds() >= Deadline)
+		if (BoundedTimeoutMs <= 0 || FPlatformTime::Seconds() >= Deadline)
 		{
 			return false;
 		}
@@ -715,7 +715,7 @@ void ASerialPort::WaitSerialByteTimes(int32 Count)
 bool ASerialPort::SendSerialBreak(int32 DurationMilliseconds)
 {
 #if PLATFORM_WINDOWS
-	if (!SerialHandle || !bIsOpen)
+	if (!SerialHandle || !bIsOpen || DurationMilliseconds < 0 || DurationMilliseconds > 10000)
 	{
 		return false;
 	}
